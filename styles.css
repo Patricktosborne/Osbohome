@@ -4,17 +4,17 @@
 
 :root {
   --bg: #e5dfd4;
-  --surface: rgba(255, 252, 246, 0.86);
-  --surface-hover: rgba(255, 253, 248, 0.96);
-  --border: rgba(24, 22, 18, 0.10);
-  --shadow: 0 14px 36px rgba(16, 14, 10, 0.14), 0 2px 8px rgba(16, 14, 10, 0.08);
-  --text: #1c1a17;
-  --muted: #6d665c;
-  --accent: #de7e31;
-  --accent-soft: rgba(222, 126, 49, 0.16);
-  --pill-bg: rgba(28, 26, 23, 0.07);
-  --switch-off: #d2ccc2;
-  --scrim: rgba(16, 14, 10, 0.16);
+  --surface: rgba(216, 208, 196, 0.72);
+  --surface-hover: rgba(226, 219, 208, 0.84);
+  --border: rgba(24, 22, 18, 0.08);
+  --shadow: 0 12px 28px rgba(16, 14, 10, 0.12), 0 2px 6px rgba(16, 14, 10, 0.06);
+  --text: #221f1b;
+  --muted: #665f55;
+  --accent: #d4782d;
+  --accent-soft: rgba(212, 120, 45, 0.16);
+  --pill-bg: rgba(28, 26, 23, 0.08);
+  --switch-off: #bfb8ad;
+  --scrim: rgba(16, 14, 10, 0.14);
   --clock-text: rgba(255, 252, 246, 0.96);
   --clock-sub: rgba(255, 248, 238, 0.82);
   --clock-shadow: 0 3px 18px rgba(0, 0, 0, 0.45);
@@ -22,17 +22,17 @@
 
 html[data-theme="dark"] {
   --bg: #06080f;
-  --surface: rgba(16, 22, 36, 0.88);
-  --surface-hover: rgba(24, 34, 54, 0.95);
-  --border: rgba(255, 255, 255, 0.12);
-  --shadow: 0 18px 46px rgba(0, 0, 0, 0.62), 0 2px 10px rgba(0, 0, 0, 0.36);
-  --text: #f2f5fb;
-  --muted: #9aa5bc;
-  --accent: #f3a158;
-  --accent-soft: rgba(243, 161, 88, 0.22);
-  --pill-bg: rgba(255, 255, 255, 0.09);
-  --switch-off: #3a455e;
-  --scrim: rgba(0, 0, 0, 0.36);
+  --surface: rgba(11, 15, 25, 0.72);
+  --surface-hover: rgba(18, 24, 38, 0.84);
+  --border: rgba(255, 255, 255, 0.08);
+  --shadow: 0 14px 34px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --text: rgba(232, 238, 250, 0.90);
+  --muted: rgba(146, 158, 184, 0.86);
+  --accent: #e0914c;
+  --accent-soft: rgba(224, 145, 76, 0.20);
+  --pill-bg: rgba(255, 255, 255, 0.07);
+  --switch-off: #2e374d;
+  --scrim: rgba(0, 0, 0, 0.34);
   --clock-text: rgba(244, 248, 255, 0.95);
   --clock-sub: rgba(196, 212, 240, 0.78);
   --clock-shadow: 0 4px 22px rgba(0, 0, 0, 0.80);
@@ -197,10 +197,10 @@ html, body {
 
 .squircle-tile {
   pointer-events: auto;
-  min-width: 58px;
-  height: 58px;
-  padding: 0 11px;
-  border-radius: 18px;
+  min-width: 52px;
+  height: 50px;
+  padding: 0 10px;
+  border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--surface);
   backdrop-filter: blur(18px);
@@ -214,14 +214,15 @@ html, body {
   justify-content: center;
   gap: 2px;
   cursor: pointer;
-  transition: transform 0.16s ease, background-color 0.25s ease, border-color 0.25s ease;
+  opacity: 0.88;
+  transition: transform 0.16s ease, opacity 0.18s ease, background-color 0.25s ease, border-color 0.25s ease;
 }
 
 .squircle-tile.compact {
-  width: 48px; min-width: 48px; height: 48px; padding: 0; border-radius: 16px;
+  width: 46px; min-width: 46px; height: 46px; padding: 0; border-radius: 15px;
 }
 
-.squircle-tile:hover { background: var(--surface-hover); transform: translateY(-1px); }
+.squircle-tile:hover { background: var(--surface-hover); opacity: 1; transform: translateY(-1px); }
 .squircle-tile:active { transform: scale(0.94); }
 
 .squircle-tile.holiday-active {
@@ -681,4 +682,165 @@ input[type="range"]::-webkit-slider-thumb {
 
 .speaker-vol input[type="range"] {
   flex: 1;
+}
+
+/* Compact Individual Room Sheet (never covers zoomed room) */
+.room-sheet-compact {
+  width: min(352px, calc(100vw - 24px));
+  max-height: min(34dvh, 275px);
+  padding: 12px 14px 13px;
+  border-radius: 22px;
+}
+
+.room-sheet-compact.color-open {
+  max-height: min(44dvh, 365px);
+}
+
+.room-sheet-compact .sheet-header {
+  margin-bottom: 8px;
+}
+
+.room-sheet-compact .fixture-list {
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+.fixture-row.clickable {
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.fixture-row.clickable.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.fixture-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fixture-color-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.28);
+}
+
+.fixture-color-panel {
+  display: none;
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+
+.fixture-color-panel.open {
+  display: block;
+}
+
+.color-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.color-panel-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.compact-group {
+  margin-bottom: 8px !important;
+}
+
+/* Full Home Settings Sheet */
+.home-systems-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.system-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 15px;
+  border: 1px solid var(--border);
+  background: var(--pill-bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+.system-card:hover { background: var(--surface-hover); }
+.system-card:active { transform: scale(0.98); }
+
+.sys-icon { font-size: 1.25rem; line-height: 1; }
+.sys-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.sys-info strong { font-size: 0.84rem; font-weight: 600; }
+.sys-arrow { font-size: 1.15rem; color: var(--muted); }
+
+.presets-section {
+  border-top: 1px solid var(--border);
+  padding-top: 11px;
+}
+
+.preset-create-row {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.presets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 165px;
+  overflow-y: auto;
+}
+
+.preset-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: var(--pill-bg);
+  cursor: pointer;
+}
+
+.preset-item:hover { background: var(--surface-hover); }
+
+.preset-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.preset-item-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-item-meta {
+  font-size: 0.69rem;
+  color: var(--muted);
 }

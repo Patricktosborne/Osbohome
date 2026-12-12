@@ -8,7 +8,8 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v4";
+const STORAGE_KEY = "osbohome_latest_config_v5";
+const PRESETS_KEY = "osbohome_saved_presets_v1";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
 const WORLD_W = WORLD.maxX - WORLD.minX;
@@ -246,15 +247,24 @@ function hydrateRooms(defs) {
     const hex = (ov && ov.hex) ? ov.hex : def.hex;
     const brightness = (ov && typeof ov.brightness === "number") ? ov.brightness : def.brightness;
     const rgb = hexToRgb(hex);
-    const fixtures = srcFixtures.map(f => ({
-      id: f.id || `fx_${Math.random().toString(36).slice(2, 7)}`,
-      name: f.name || "Light",
-      kind: f.kind || "light",
-      wallSwitchOnly: !!f.wallSwitchOnly,
-      pts: f.pts,
-      on: f.wallSwitchOnly ? false : !!f.on,
-      curBright: (!f.wallSwitchOnly && f.on) ? brightness : 0,
-    }));
+    const fixtures = srcFixtures.map(f => {
+      const fHex = (f.hex || hex).toUpperCase();
+      const fBright = typeof f.brightness === "number" ? f.brightness : brightness;
+      const fRgb = hexToRgb(fHex);
+      const isOn = f.wallSwitchOnly ? false : !!f.on;
+      return {
+        id: f.id || `fx_${Math.random().toString(36).slice(2, 7)}`,
+        name: f.name || "Light",
+        kind: f.kind || "light",
+        wallSwitchOnly: !!f.wallSwitchOnly,
+        pts: f.pts,
+        hex: fHex,
+        brightness: fBright,
+        on: isOn,
+        curBright: isOn ? fBright : 0,
+        curR: fRgb.r, curG: fRgb.g, curB: fRgb.b,
+      };
+    });
     const anyOn = fixtures.some(f => f.on);
     return {
       ...def,
@@ -277,6 +287,7 @@ const state = {
   displayHour: initHour,
   themeMode: "auto",
   selectedId: null,
+  selectedFixtureId: null,
   openSheet: null,
   editMode: false,
   placingLight: false,
@@ -400,6 +411,7 @@ const scenesSheet = document.getElementById("scenesSheet");
 const climateSheet = document.getElementById("climateSheet");
 const sprinklerSheet = document.getElementById("sprinklerSheet");
 const audioSheet = document.getElementById("audioSheet");
+const homeSettingsSheet = document.getElementById("homeSettingsSheet");
 
 const drivewayHero = document.getElementById("drivewayHero");
 const timeTileBtn = document.getElementById("timeTileBtn");
@@ -412,8 +424,14 @@ const weatherTileCond = document.getElementById("weatherTileCond");
 const christmasBtn = document.getElementById("christmasBtn");
 const christmasLabel = document.getElementById("christmasLabel");
 const scenesTileBtn = document.getElementById("scenesTileBtn");
+const homeSettingsBtn = document.getElementById("homeSettingsBtn");
 const countTileText = document.getElementById("countTileText");
 const quickOffBtn = document.getElementById("quickOffBtn");
+
+const saveRoomBtn = document.getElementById("saveRoomBtn");
+const fixtureColorPanel = document.getElementById("fixtureColorPanel");
+const selectedFixtureName = document.getElementById("selectedFixtureName");
+const closeColorPanelBtn = document.getElementById("closeColorPanelBtn");
 
 const climateTileBtn = document.getElementById("climateTileBtn");
 const climateTileLabel = document.getElementById("climateTileLabel");
@@ -671,14 +689,14 @@ function zoomToRoom(room) {
   const rh = y1 - y0;
   const effW = view.rotated ? rh : rw;
   const effH = view.rotated ? rw : rh;
-  // Fit room cleanly in upper ~44% of screen so floating Room Sheet never covers it!
+  // Fit room cleanly in upper ~48% of screen so compact Room Sheet never covers it!
   const availW = view.vw * 0.80;
-  const availH = view.vh * 0.42;
+  const availH = view.vh * 0.44;
   const targetScale = Math.min(availW / effW, availH / effH);
   cam.tgtX = 0.5 * (x0 + x1);
   cam.tgtY = 0.5 * (y0 + y1);
   cam.tgtZoom = clamp(targetScale / view.baseScale, 1.55, 3.2);
-  cam.tgtShiftY = -view.vh * 0.22; // Lift zoomed room into upper half above sheet!
+  cam.tgtShiftY = -view.vh * 0.24; // Lift zoomed room well above the compact sheet!
   drivewayHero.classList.add("hidden-zoom");
 }
 
@@ -805,13 +823,14 @@ function drawScene() {
     for (const f of r.fixtures) {
       if (f.curBright <= 0.004) continue;
       const gain = f.curBright * densityScale * extDayAtten;
+      const fCol = [f.curR * 0.96, f.curG * 0.96, f.curB * 0.96];
       for (const [lx, ly, rad] of f.pts) {
         const effRad = rad * 0.78;
         const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, effRad);
-        g.addColorStop(0.00, rgba(col, 0.90 * gain));
-        g.addColorStop(0.36, rgba(col, 0.44 * gain));
-        g.addColorStop(0.72, rgba(col, 0.14 * gain));
-        g.addColorStop(1.00, rgba(col, 0));
+        g.addColorStop(0.00, rgba(fCol, 0.90 * gain));
+        g.addColorStop(0.36, rgba(fCol, 0.44 * gain));
+        g.addColorStop(0.72, rgba(fCol, 0.14 * gain));
+        g.addColorStop(1.00, rgba(fCol, 0));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
       }
@@ -1088,14 +1107,15 @@ function drawScene() {
       }
 
       const gain = f.curBright * densityScale * dayAtten;
-      const pureCol = [r.curR, r.curG, r.curB];
+      const fCol = [f.curR * 0.96, f.curG * 0.96, f.curB * 0.96];
+      const pureCol = [f.curR, f.curG, f.curB];
       for (const [lx, ly, rad] of f.pts) {
         const effRad = rad * 0.68;
         const g = ctx.createRadialGradient(lx, ly, 0.03, lx, ly, effRad);
-        g.addColorStop(0.00, rgba(col, 0.94 * gain));
-        g.addColorStop(0.28, rgba(col, 0.56 * gain));
-        g.addColorStop(0.62, rgba(col, 0.16 * gain));
-        g.addColorStop(1.00, rgba(col, 0.00));
+        g.addColorStop(0.00, rgba(fCol, 0.94 * gain));
+        g.addColorStop(0.28, rgba(fCol, 0.56 * gain));
+        g.addColorStop(0.62, rgba(fCol, 0.16 * gain));
+        g.addColorStop(1.00, rgba(fCol, 0.00));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
       }
@@ -1116,10 +1136,9 @@ function drawScene() {
   // Small borderless colored source circles for active exterior lights (crisp & unblurred)
   for (const r of state.rooms) {
     if (r.interior || r.curBright <= 0.004) continue;
-    const pureCol = [r.curR, r.curG, r.curB];
     for (const f of r.fixtures) {
       if (f.curBright <= 0.004) continue;
-      ctx.fillStyle = rgba(pureCol, 0.96 * Math.min(1, f.curBright * 1.4));
+      ctx.fillStyle = rgba([f.curR, f.curG, f.curB], 0.96 * Math.min(1, f.curBright * 1.4));
       for (const [lx, ly] of f.pts) {
         ctx.beginPath();
         ctx.arc(lx, ly, 0.095, 0, Math.PI * 2);
@@ -1504,16 +1523,33 @@ function animate(nowMs) {
   state.christmasGlow = lerp(state.christmasGlow, state.christmasOn ? 1 : 0, k);
   for (const r of state.rooms) {
     let activeFrac = 0;
+    let sumR = 0, sumG = 0, sumB = 0, wSum = 0;
     for (const f of r.fixtures) {
-      const fTgt = f.on ? r.brightness : 0;
+      const fTgt = f.on ? (typeof f.brightness === "number" ? f.brightness : r.brightness) : 0;
       f.curBright = lerp(f.curBright, fTgt, k);
+      const fRgb = hexToRgb(f.hex || r.hex);
+      f.curR = lerp(f.curR, fRgb.r, k);
+      f.curG = lerp(f.curG, fRgb.g, k);
+      f.curB = lerp(f.curB, fRgb.b, k);
       activeFrac += f.curBright;
+      if (f.curBright > 0.004 && f.kind !== "tv") {
+        sumR += f.curR * f.curBright;
+        sumG += f.curG * f.curBright;
+        sumB += f.curB * f.curBright;
+        wSum += f.curBright;
+      }
     }
     r.curBright = r.fixtures.length ? activeFrac / r.fixtures.length : 0;
-    const tgtRgb = hexToRgb(r.hex);
-    r.curR = lerp(r.curR, tgtRgb.r, k);
-    r.curG = lerp(r.curG, tgtRgb.g, k);
-    r.curB = lerp(r.curB, tgtRgb.b, k);
+    if (wSum > 0.004) {
+      r.curR = sumR / wSum;
+      r.curG = sumG / wSum;
+      r.curB = sumB / wSum;
+    } else {
+      const tgtRgb = hexToRgb(r.hex);
+      r.curR = lerp(r.curR, tgtRgb.r, k);
+      r.curG = lerp(r.curG, tgtRgb.g, k);
+      r.curB = lerp(r.curB, tgtRgb.b, k);
+    }
     const tgtHi = (state.openSheet === "room" && state.selectedId === r.id) ? 1 : 0;
     r.highlight = lerp(r.highlight, tgtHi, k);
     r.tapFlash = Math.max(0, r.tapFlash - dt * 3.2);
@@ -1542,18 +1578,22 @@ function addFixtureToRoom(room, wx, wy) {
   const cx = clamp(wx, x0 + 0.18, x1 - 0.18);
   const cy = clamp(wy, y0 + 0.18, y1 - 0.18);
   const n = room.fixtures.length + 1;
+  const fHex = (room.hex || "#ffd8a8").toUpperCase();
+  const fRgb = hexToRgb(fHex);
   const newFix = {
     id: `custom_${Date.now().toString(36)}`,
     name: `Light ${n}`,
     kind: "light",
     wallSwitchOnly: false,
     pts: [[Number(cx.toFixed(2)), Number(cy.toFixed(2)), 2.8]],
+    hex: fHex,
+    brightness: 0.85,
     on: true,
     curBright: 0,
+    curR: fRgb.r, curG: fRgb.g, curB: fRgb.b,
   };
   room.fixtures.push(newFix);
   room.on = true;
-  if (room.brightness < 0.15) room.brightness = 0.85;
   state.placingLight = false;
   updateEditPrompt();
   syncUI();
@@ -1691,7 +1731,8 @@ function buildConfigPayload() {
       brightness: Number(r.brightness.toFixed(2)),
       hex: r.hex,
       fixtures: r.fixtures.map(f => ({
-        id: f.id, name: f.name, kind: f.kind || "light", wallSwitchOnly: !!f.wallSwitchOnly, pts: f.pts, on: f.on,
+        id: f.id, name: f.name, kind: f.kind || "light", wallSwitchOnly: !!f.wallSwitchOnly,
+        pts: f.pts, on: f.on, hex: f.hex || r.hex, brightness: typeof f.brightness === "number" ? f.brightness : r.brightness,
       })),
     };
   }
@@ -1744,7 +1785,7 @@ function setEditMode(enabled) {
   state.editMode = enabled;
   state.placingLight = false;
   editModeBtn.classList.toggle("active", enabled);
-  editModeBtn.textContent = enabled ? "✓ Done" : "✎ Edit";
+  editModeBtn.textContent = enabled ? "✓" : "✎";
   editToolbar.classList.toggle("open", enabled);
   editToast.classList.toggle("show", enabled && state.openSheet === "room");
   popoverScrim.classList.toggle("passthrough", enabled && state.openSheet === "room");
@@ -1757,6 +1798,7 @@ function setOpenSheet(which) {
   state.openSheet = which;
   if (which !== "room") {
     state.selectedId = null;
+    state.selectedFixtureId = null;
     setEditMode(false);
     zoomToRoom(null);
   }
@@ -1767,11 +1809,13 @@ function setOpenSheet(which) {
   climateSheet.classList.toggle("open", which === "climate");
   sprinklerSheet.classList.toggle("open", which === "sprinklers");
   audioSheet.classList.toggle("open", which === "audio");
+  if (homeSettingsSheet) homeSettingsSheet.classList.toggle("open", which === "settings");
   popoverScrim.classList.toggle("open", which !== null);
   popoverScrim.classList.toggle("room-focus", which === "room");
 
   weatherTileBtn.classList.toggle("active", which === "weather");
   scenesTileBtn.classList.toggle("active", which === "scenes");
+  if (homeSettingsBtn) homeSettingsBtn.classList.toggle("active", which === "settings");
   if (climateTileBtn) climateTileBtn.classList.toggle("active", which === "climate");
   if (sprinklerTileBtn) sprinklerTileBtn.classList.toggle("active", which === "sprinklers");
   if (audioTileBtn) audioTileBtn.classList.toggle("active", which === "audio");
@@ -1783,9 +1827,27 @@ document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click
 timeTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "time" ? null : "time"));
 weatherTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "weather" ? null : "weather"));
 scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "scenes" ? null : "scenes"));
+if (homeSettingsBtn) homeSettingsBtn.addEventListener("click", () => {
+  syncHomeSettingsUI();
+  setOpenSheet(state.openSheet === "settings" ? null : "settings");
+});
 if (climateTileBtn) climateTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "climate" ? null : "climate"));
 if (sprinklerTileBtn) sprinklerTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "sprinklers" ? null : "sprinklers"));
 if (audioTileBtn) audioTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "audio" ? null : "audio"));
+
+if (saveRoomBtn) {
+  saveRoomBtn.addEventListener("click", () => {
+    saveLatestConfig();
+    saveRoomBtn.textContent = "✓";
+    setTimeout(() => { saveRoomBtn.textContent = "💾"; }, 1200);
+  });
+}
+if (closeColorPanelBtn) {
+  closeColorPanelBtn.addEventListener("click", () => {
+    state.selectedFixtureId = null;
+    syncUI();
+  });
+}
 
 editModeBtn.addEventListener("click", () => setEditMode(!state.editMode));
 addLightBtn.addEventListener("click", () => {
@@ -1826,14 +1888,24 @@ function syncTimeDisplays() {
   updateThemeFromSun();
 }
 
+function getSelectedFixture() {
+  const sel = getSelectedRoom();
+  if (!sel || !state.selectedFixtureId) return null;
+  return sel.fixtures.find(f => f.id === state.selectedFixtureId && !f.wallSwitchOnly) || null;
+}
+
 function renderFixtureList(room) {
   fixtureList.innerHTML = "";
   for (let i = 0; i < room.fixtures.length; i++) {
     const f = room.fixtures[i];
     const row = document.createElement("div");
-    row.className = "fixture-row";
+    const isSel = state.selectedFixtureId === f.id && !f.wallSwitchOnly;
+    row.className = "fixture-row" + (!f.wallSwitchOnly ? " clickable" : "") + (isSel ? " selected" : "");
+    const dotCol = f.wallSwitchOnly ? "#7e8aa0" : (f.on ? (f.hex || room.hex) : "var(--switch-off)");
+
     if (state.editMode) {
       row.innerHTML = `
+        <span class="fixture-color-dot" style="background:${dotCol}"></span>
         <input class="fixture-input" type="text" value="${f.name.replace(/"/g, "&quot;")}" aria-label="Light name" />
         ${f.wallSwitchOnly
           ? `<span class="wall-switch-badge">Wall Switch</span>`
@@ -1852,29 +1924,42 @@ function renderFixtureList(room) {
         });
       }
       const del = row.querySelector(".del-btn");
-      del.addEventListener("click", () => {
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (state.selectedFixtureId === f.id) state.selectedFixtureId = null;
         room.fixtures.splice(i, 1);
         room.on = room.fixtures.some(fx => fx.on);
         syncUI();
       });
     } else if (f.wallSwitchOnly) {
       row.innerHTML = `
-        <span class="fixture-name">${f.name}</span>
+        <div class="fixture-left">
+          <span class="fixture-color-dot" style="background:${dotCol}"></span>
+          <span class="fixture-name">${f.name}</span>
+        </div>
         <span class="wall-switch-badge">Wall Switch</span>
       `;
     } else {
       row.innerHTML = `
-        <span class="fixture-name">${f.name}</span>
+        <div class="fixture-left">
+          <span class="fixture-color-dot" style="background:${dotCol}"></span>
+          <span class="fixture-name">${f.name}</span>
+        </div>
         <label class="switch">
           <input type="checkbox" ${f.on ? "checked" : ""} />
           <span class="switch-slider"></span>
         </label>
       `;
+      row.addEventListener("click", (e) => {
+        if (e.target.closest(".switch") || e.target.closest("input") || e.target.closest("button")) return;
+        state.selectedFixtureId = (state.selectedFixtureId === f.id) ? null : f.id;
+        syncUI();
+      });
       const cb = row.querySelector("input[type='checkbox']");
       cb.addEventListener("change", () => {
         f.on = cb.checked;
+        if (f.on && f.brightness < 0.15) f.brightness = 0.85;
         room.on = room.fixtures.some(fx => fx.on);
-        if (room.on && room.brightness < 0.15) room.brightness = 0.85;
         syncUI();
       });
     }
@@ -1884,28 +1969,39 @@ function renderFixtureList(room) {
 
 function syncUI() {
   syncTimeDisplays();
-  const onCount = state.rooms.filter(r => r.fixtures.some(f => f.on) && r.brightness > 0.01).length;
+  const onCount = state.rooms.filter(r => r.fixtures.some(f => f.on && f.brightness > 0.01)).length;
   countTileText.textContent = `${onCount} on`;
 
   const sel = getSelectedRoom();
   sel.on = sel.fixtures.some(f => f.on);
-  const pct = Math.round(sel.brightness * 100);
   inspRoomName.textContent = sel.label;
   const activeFix = sel.fixtures.filter(f => f.on).length;
-  inspStatusText.textContent = sel.on ? `${activeFix}/${sel.fixtures.length} on · ${pct}%` : "All off";
+  inspStatusText.textContent = sel.on ? `${activeFix} on · Tap light for color` : "All off · Tap light for color";
   inspToggle.checked = sel.on;
-  inspBrightness.value = pct;
-  inspBrightVal.textContent = `${pct}%`;
   renderFixtureList(sel);
 
-  const rgb = hexToRgb(sel.hex);
-  const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
-  inspHue.value = hsv.h;
-  inspSat.value = hsv.s;
-  inspSatVal.textContent = `${hsv.s}%`;
-  inspColorHex.textContent = sel.hex;
-  inspSwatch.style.background = sel.on ? sel.hex : "var(--switch-off)";
-  inspSwatch.style.boxShadow = sel.on ? `0 0 14px ${sel.hex}` : "none";
+  const selFix = getSelectedFixture();
+  const showColor = !!selFix && !state.editMode;
+  if (fixtureColorPanel) fixtureColorPanel.classList.toggle("open", showColor);
+  roomSheet.classList.toggle("color-open", showColor);
+
+  if (selFix) {
+    if (selectedFixtureName) selectedFixtureName.textContent = selFix.name;
+    const fPct = Math.round((typeof selFix.brightness === "number" ? selFix.brightness : 0.85) * 100);
+    inspBrightness.value = fPct;
+    inspBrightVal.textContent = `${fPct}%`;
+    const fHex = (selFix.hex || sel.hex).toUpperCase();
+    const rgb = hexToRgb(fHex);
+    const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+    inspHue.value = hsv.h;
+    inspSat.value = hsv.s;
+    inspSatVal.textContent = `${hsv.s}%`;
+    inspColorHex.textContent = fHex;
+  }
+
+  const orbHex = (selFix ? selFix.hex : (sel.fixtures.find(f => f.on)?.hex || sel.hex));
+  inspSwatch.style.background = sel.on ? orbHex : "var(--switch-off)";
+  inspSwatch.style.boxShadow = sel.on ? `0 0 12px ${orbHex}` : "none";
 
   roomsList.querySelectorAll(".room-row").forEach(row => {
     const r = state.rooms.find(rm => rm.id === row.dataset.id);
@@ -1914,10 +2010,13 @@ function syncUI() {
     const dot = row.querySelector(".row-dot");
     const pctEl = row.querySelector(".row-pct");
     const cb = row.querySelector("input[type='checkbox']");
+    const firstOn = r.fixtures.find(f => f.on);
+    const rHex = firstOn ? firstOn.hex : r.hex;
+    const rPct = firstOn ? Math.round(firstOn.brightness * 100) : Math.round(r.brightness * 100);
     cb.checked = r.on;
-    pctEl.textContent = r.on ? `${Math.round(r.brightness * 100)}%` : "Off";
-    dot.style.background = r.on ? r.hex : "var(--switch-off)";
-    dot.style.boxShadow = r.on ? `0 0 8px ${r.hex}` : "none";
+    pctEl.textContent = r.on ? `${rPct}%` : "Off";
+    dot.style.background = r.on ? rHex : "var(--switch-off)";
+    dot.style.boxShadow = r.on ? `0 0 8px ${rHex}` : "none";
   });
 }
 
@@ -1959,16 +2058,17 @@ inspToggle.addEventListener("change", () => {
   syncUI();
 });
 inspBrightness.addEventListener("input", () => {
-  const sel = getSelectedRoom();
-  sel.brightness = Number(inspBrightness.value) / 100;
-  if (sel.brightness > 0.01 && !sel.fixtures.some(f => f.on)) setRoomAllFixtures(sel, true);
-  else if (sel.brightness <= 0.01) setRoomAllFixtures(sel, false);
+  const fx = getSelectedFixture();
+  if (!fx) return;
+  fx.brightness = Number(inspBrightness.value) / 100;
+  fx.on = fx.brightness > 0.01;
   syncUI();
 });
 function updateColorFromHS() {
-  const sel = getSelectedRoom();
-  sel.hex = hsvToHex(Number(inspHue.value), Number(inspSat.value), 100);
-  if (!sel.fixtures.some(f => f.on)) setRoomAllFixtures(sel, true);
+  const fx = getSelectedFixture();
+  if (!fx) return;
+  fx.hex = hsvToHex(Number(inspHue.value), Number(inspSat.value), 100);
+  if (!fx.on) { fx.on = true; if (fx.brightness < 0.15) fx.brightness = 0.85; }
   syncUI();
 }
 inspHue.addEventListener("input", updateColorFromHS);
@@ -1977,9 +2077,10 @@ inspSat.addEventListener("input", updateColorFromHS);
 document.getElementById("presetSwatches").addEventListener("click", (e) => {
   const btn = e.target.closest(".swatch-btn");
   if (!btn) return;
-  const sel = getSelectedRoom();
-  sel.hex = btn.dataset.color.toUpperCase();
-  if (!sel.fixtures.some(f => f.on)) setRoomAllFixtures(sel, true);
+  const fx = getSelectedFixture();
+  if (!fx) return;
+  fx.hex = btn.dataset.color.toUpperCase();
+  if (!fx.on) { fx.on = true; if (fx.brightness < 0.15) fx.brightness = 0.85; }
   syncUI();
 });
 
@@ -2063,8 +2164,19 @@ document.querySelectorAll(".scene-pill[data-scene]").forEach(btn => {
     state.targetHour = sc.hour;
     state.rooms.forEach(r => {
       const cfg = sc.lights[r.id];
-      if (cfg) { r.brightness = cfg[1]; r.hex = cfg[2].toUpperCase(); setRoomAllFixtures(r, cfg[0]); }
-      else { setRoomAllFixtures(r, false); }
+      if (cfg) {
+        r.brightness = cfg[1];
+        r.hex = cfg[2].toUpperCase();
+        r.fixtures.forEach(f => {
+          if (f.wallSwitchOnly) return;
+          f.on = cfg[0];
+          f.brightness = cfg[1];
+          f.hex = cfg[2].toUpperCase();
+        });
+        r.on = r.fixtures.some(f => f.on);
+      } else {
+        setRoomAllFixtures(r, false);
+      }
     });
     syncUI();
     setOpenSheet(null);
@@ -2279,12 +2391,148 @@ if (pauseAllAudioBtn) pauseAllAudioBtn.addEventListener("click", () => {
   syncAudioUI();
 });
 
+// --------------------------------------------------------------------------
+// Full Home Settings Menu & Custom Saved Home Presets
+// --------------------------------------------------------------------------
+function loadSavedPresets() {
+  try {
+    const raw = localStorage.getItem(PRESETS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
+
+function savePresetsList(list) {
+  try { localStorage.setItem(PRESETS_KEY, JSON.stringify(list)); } catch {}
+}
+
+function snapshotCurrentHome(name) {
+  return {
+    id: `preset_${Date.now().toString(36)}`,
+    name: name.trim(),
+    createdAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    christmasOn: state.christmasOn,
+    climate: { ...state.climate },
+    speakers: state.speakers.map(s => ({ id: s.id, playing: s.playing, volume: s.volume, trackIdx: s.trackIdx })),
+    rooms: buildConfigPayload(),
+  };
+}
+
+function applyHomePreset(preset) {
+  if (typeof preset.christmasOn === "boolean") {
+    state.christmasOn = preset.christmasOn;
+    if (christmasBtn) christmasBtn.classList.toggle("holiday-active", state.christmasOn);
+    if (christmasLabel) christmasLabel.textContent = state.christmasOn ? "Xmas" : "Off";
+  }
+  if (preset.climate) {
+    Object.assign(state.climate, preset.climate);
+    syncClimateUI();
+  }
+  if (Array.isArray(preset.speakers)) {
+    for (const spSnap of preset.speakers) {
+      const sp = state.speakers.find(s => s.id === spSnap.id);
+      if (sp) { sp.playing = !!spSnap.playing; sp.volume = spSnap.volume; sp.trackIdx = spSnap.trackIdx || 0; }
+    }
+    syncAudioUI();
+  }
+  if (preset.rooms) {
+    for (const r of state.rooms) {
+      const ov = preset.rooms[r.id];
+      if (!ov) continue;
+      if (ov.hex) r.hex = ov.hex;
+      if (typeof ov.brightness === "number") r.brightness = ov.brightness;
+      if (Array.isArray(ov.fixtures)) {
+        for (const fSnap of ov.fixtures) {
+          const fx = r.fixtures.find(f => f.id === fSnap.id);
+          if (fx && !fx.wallSwitchOnly) {
+            fx.on = !!fSnap.on;
+            if (fSnap.hex) fx.hex = fSnap.hex;
+            if (typeof fSnap.brightness === "number") fx.brightness = fSnap.brightness;
+          }
+        }
+      }
+      r.on = r.fixtures.some(f => f.on);
+    }
+  }
+  syncUI();
+  setOpenSheet(null);
+}
+
+function syncHomeSettingsUI() {
+  const bSub = document.getElementById("sysBhyveSub");
+  const tSub = document.getElementById("sysThermoSub");
+  const aSub = document.getElementById("sysAudioSub");
+  const activeZ = state.sprinklers.filter(z => z.on).length;
+  if (bSub) bSub.textContent = activeZ ? `${activeZ} zone${activeZ > 1 ? "s" : ""} running` : "All zones off · 5:30 AM next";
+  const outT = state.weather.temp !== null ? `${state.weather.temp}°` : "--°";
+  if (tSub) tSub.textContent = `${state.climate.insideTemp}° In · ${outT} Out · Target ${state.climate.targetTemp}°`;
+  const playSp = state.speakers.filter(s => s.playing);
+  if (aSub) aSub.textContent = playSp.length ? `Playing on ${playSp.map(s => s.name.split(" · ")[0]).join(", ")}` : "Apple Home & Echo Show · Idle";
+
+  const presets = loadSavedPresets();
+  const countEl = document.getElementById("presetCountLabel");
+  const listEl = document.getElementById("homePresetsList");
+  if (countEl) countEl.textContent = `${presets.length} saved`;
+  if (!listEl) return;
+  listEl.innerHTML = "";
+  if (presets.length === 0) {
+    listEl.innerHTML = `<p class="muted" style="padding:6px 2px;">No custom presets yet. Name &amp; save your current home setup above.</p>`;
+    return;
+  }
+  for (let i = 0; i < presets.length; i++) {
+    const p = presets[i];
+    const row = document.createElement("div");
+    row.className = "preset-item";
+    row.innerHTML = `
+      <div class="preset-item-info">
+        <span class="preset-item-name">${p.name}</span>
+        <span class="preset-item-meta">${p.climate ? p.climate.targetTemp + "°F" : ""} ${p.christmasOn ? "· 🎄" : ""} · Saved ${p.createdAt || ""}</span>
+      </div>
+      <button class="del-btn" title="Delete preset" aria-label="Delete preset">✕</button>
+    `;
+    row.addEventListener("click", (e) => {
+      if (e.target.closest(".del-btn")) return;
+      applyHomePreset(p);
+    });
+    row.querySelector(".del-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const updated = loadSavedPresets().filter(item => item.id !== p.id);
+      savePresetsList(updated);
+      syncHomeSettingsUI();
+    });
+    listEl.appendChild(row);
+  }
+}
+
+const openBhyveBtn = document.getElementById("openBhyveBtn");
+const openThermoBtn = document.getElementById("openThermoBtn");
+const openAudioBtn = document.getElementById("openAudioBtn");
+const newPresetName = document.getElementById("newPresetName");
+const savePresetBtn = document.getElementById("savePresetBtn");
+if (openBhyveBtn) openBhyveBtn.addEventListener("click", () => setOpenSheet("sprinklers"));
+if (openThermoBtn) openThermoBtn.addEventListener("click", () => setOpenSheet("climate"));
+if (openAudioBtn) openAudioBtn.addEventListener("click", () => setOpenSheet("audio"));
+if (savePresetBtn) {
+  savePresetBtn.addEventListener("click", () => {
+    const name = (newPresetName && newPresetName.value.trim()) || `Home Preset ${loadSavedPresets().length + 1}`;
+    const list = loadSavedPresets();
+    list.unshift(snapshotCurrentHome(name));
+    savePresetsList(list);
+    if (newPresetName) newPresetName.value = "";
+    syncHomeSettingsUI();
+  });
+}
+
 buildRoomsList();
 updateViewport();
 syncUI();
 syncClimateUI();
 syncSprinklersUI();
 syncAudioUI();
+syncHomeSettingsUI();
 tryLoadRepoConfig();
 fetchStudioCityWeather();
 setInterval(fetchStudioCityWeather, 15 * 60 * 1000);

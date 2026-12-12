@@ -31,7 +31,7 @@
     </button>
   </div>
 
-  <!-- Top-Right: Christmas Lights + Scenes & Lights Tiles -->
+  <!-- Top-Right: Christmas Lights, Scenes & Home Settings -->
   <div class="floating-dock dock-tr">
     <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Toggle Christmas Lights" title="Christmas Lights">
       <span class="tile-icon">🎄</span>
@@ -40,6 +40,10 @@
     <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
       <span class="tile-icon">✦</span>
       <span class="tile-label" id="countTileText">5 on</span>
+    </button>
+    <button class="squircle-tile" id="homeSettingsBtn" aria-label="Full Home Settings">
+      <span class="tile-icon">⚙</span>
+      <span class="tile-label">Home</span>
     </button>
   </div>
 
@@ -68,18 +72,19 @@
   <!-- Backdrop Scrim (non-blocking during Edit Mode so user can tap room canvas) -->
   <div class="popover-scrim" id="popoverScrim"></div>
 
-  <!-- On-Demand Room Lights Sheet (Opened via DOUBLE-TAP -> smoothly zooms into room!) -->
-  <section class="floating-sheet" id="roomSheet" aria-hidden="true">
+  <!-- Compact On-Demand Room Lights Sheet (stays below zoomed room; color opens only on light tap) -->
+  <section class="floating-sheet room-sheet-compact" id="roomSheet" aria-hidden="true">
     <div class="sheet-header">
       <div class="sheet-title-row">
         <span class="room-orb" id="inspSwatch"></span>
         <div>
           <h2 id="inspRoomName">Living Room</h2>
-          <p class="muted" id="inspStatusText">On · 90%</p>
+          <p class="muted" id="inspStatusText">Tap a light for color</p>
         </div>
       </div>
       <div class="sheet-header-right">
-        <button class="mini-btn" id="editModeBtn" title="Add or rename lights in this room">✎ Edit</button>
+        <button class="mini-btn" id="saveRoomBtn" title="Save room settings">💾</button>
+        <button class="mini-btn" id="editModeBtn" title="Add, move or rename lights">✎</button>
         <label class="switch" aria-label="Toggle all lights in room">
           <input type="checkbox" id="inspToggle" />
           <span class="switch-slider"></span>
@@ -90,46 +95,53 @@
 
     <!-- Edit Mode Action Bar (hidden unless Edit Mode is toggled ON) -->
     <div class="edit-toolbar" id="editToolbar">
-      <button class="mini-btn accent-btn" id="addLightBtn">+ Add Light</button>
-      <button class="mini-btn" id="saveLatestBtn">💾 Save Latest</button>
+      <button class="mini-btn accent-btn" id="addLightBtn">+ Place Light</button>
+      <button class="mini-btn" id="saveLatestBtn">💾 Save All</button>
       <button class="mini-btn" id="exportJsonBtn" title="Download lights-config.json">↓ JSON</button>
     </div>
 
-    <!-- Individual Lights in This Room -->
+    <!-- Individual Lights in This Room (click any light row to reveal its color & brightness) -->
     <div class="fixture-list" id="fixtureList"></div>
 
-    <div class="control-group">
-      <div class="control-label">
-        <span>Room Brightness</span>
-        <span id="inspBrightVal">90%</span>
+    <!-- Per-Light Color & Brightness Drawer (HIDDEN until a specific light is clicked!) -->
+    <div class="fixture-color-panel" id="fixtureColorPanel">
+      <div class="color-panel-head">
+        <span class="color-panel-title" id="selectedFixtureName">Light Color</span>
+        <button class="mini-btn" id="closeColorPanelBtn">Done</button>
       </div>
-      <input type="range" id="inspBrightness" min="0" max="100" step="1" value="90" />
-    </div>
-
-    <div class="control-group">
-      <div class="control-label">
-        <span>Color</span>
-        <span id="inspColorHex">#FFD8A8</span>
+      <div class="control-group compact-group">
+        <div class="control-label">
+          <span>Brightness</span>
+          <span id="inspBrightVal">90%</span>
+        </div>
+        <input type="range" id="inspBrightness" min="0" max="100" step="1" value="90" />
       </div>
-      <input type="range" id="inspHue" class="hue-slider" min="0" max="360" step="1" value="34" />
-    </div>
 
-    <div class="control-group">
-      <div class="control-label">
-        <span>Saturation</span>
-        <span id="inspSatVal">34%</span>
+      <div class="control-group compact-group">
+        <div class="control-label">
+          <span>Color</span>
+          <span id="inspColorHex">#FFD8A8</span>
+        </div>
+        <input type="range" id="inspHue" class="hue-slider" min="0" max="360" step="1" value="34" />
       </div>
-      <input type="range" id="inspSat" min="0" max="100" step="1" value="34" />
-    </div>
 
-    <div class="preset-swatches" id="presetSwatches">
-      <button class="swatch-btn" data-color="#ffb067" title="Candlelight" style="background:#ffb067"></button>
-      <button class="swatch-btn" data-color="#ffdcb4" title="Warm White" style="background:#ffdcb4"></button>
-      <button class="swatch-btn" data-color="#fff8ee" title="Soft White" style="background:#fff8ee"></button>
-      <button class="swatch-btn" data-color="#eaf4ff" title="Daylight" style="background:#eaf4ff"></button>
-      <button class="swatch-btn" data-color="#ff8c42" title="Amber" style="background:#ff8c42"></button>
-      <button class="swatch-btn" data-color="#8b7dff" title="Lavender" style="background:#8b7dff"></button>
-      <button class="swatch-btn" data-color="#33d6ff" title="Cyan" style="background:#33d6ff"></button>
+      <div class="control-group compact-group">
+        <div class="control-label">
+          <span>Saturation</span>
+          <span id="inspSatVal">34%</span>
+        </div>
+        <input type="range" id="inspSat" min="0" max="100" step="1" value="34" />
+      </div>
+
+      <div class="preset-swatches" id="presetSwatches">
+        <button class="swatch-btn" data-color="#ffb067" title="Candlelight" style="background:#ffb067"></button>
+        <button class="swatch-btn" data-color="#ffdcb4" title="Warm White" style="background:#ffdcb4"></button>
+        <button class="swatch-btn" data-color="#fff8ee" title="Soft White" style="background:#fff8ee"></button>
+        <button class="swatch-btn" data-color="#eaf4ff" title="Daylight" style="background:#eaf4ff"></button>
+        <button class="swatch-btn" data-color="#ff8c42" title="Amber" style="background:#ff8c42"></button>
+        <button class="swatch-btn" data-color="#8b7dff" title="Lavender" style="background:#8b7dff"></button>
+        <button class="swatch-btn" data-color="#33d6ff" title="Cyan" style="background:#33d6ff"></button>
+      </div>
     </div>
   </section>
 
@@ -279,11 +291,11 @@
     </div>
   </section>
 
-  <!-- On-Demand Sprinklers & Irrigation Sheet -->
+  <!-- On-Demand B-hyve Sprinklers & Irrigation Sheet -->
   <section class="floating-sheet" id="sprinklerSheet" aria-hidden="true">
     <div class="sheet-header">
       <div>
-        <h2>Sprinklers</h2>
+        <h2>B-hyve Sprinklers</h2>
         <p class="muted" id="sprinklerStatusText">All zones off · Next run 5:30 AM</p>
       </div>
       <div class="sheet-header-right">
@@ -314,6 +326,56 @@
     </div>
 
     <div class="speaker-list" id="speakerList"></div>
+  </section>
+
+  <!-- Full Home Settings Sheet (B-hyve Sprinklers, Thermostat, Audio + Saved Home Presets) -->
+  <section class="floating-sheet" id="homeSettingsSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div>
+        <h2>Home Settings</h2>
+        <p class="muted">12055 Laurel Terrace Dr · Systems &amp; Presets</p>
+      </div>
+      <button class="close-btn" data-close aria-label="Close">✕</button>
+    </div>
+
+    <div class="home-systems-grid">
+      <button class="system-card" id="openBhyveBtn">
+        <span class="sys-icon">💧</span>
+        <div class="sys-info">
+          <strong>B-hyve Sprinklers</strong>
+          <span class="muted" id="sysBhyveSub">All zones off</span>
+        </div>
+        <span class="sys-arrow">›</span>
+      </button>
+      <button class="system-card" id="openThermoBtn">
+        <span class="sys-icon">🌡️</span>
+        <div class="sys-info">
+          <strong>Thermostat</strong>
+          <span class="muted" id="sysThermoSub">71° In · --° Out</span>
+        </div>
+        <span class="sys-arrow">›</span>
+      </button>
+      <button class="system-card" id="openAudioBtn">
+        <span class="sys-icon">🎵</span>
+        <div class="sys-info">
+          <strong>Home Audio</strong>
+          <span class="muted" id="sysAudioSub">Apple Home &amp; Echo Show</span>
+        </div>
+        <span class="sys-arrow">›</span>
+      </button>
+    </div>
+
+    <div class="presets-section">
+      <div class="control-label">
+        <span>Saved Home Presets</span>
+        <span class="muted" id="presetCountLabel">0 saved</span>
+      </div>
+      <div class="preset-create-row">
+        <input class="fixture-input" id="newPresetName" type="text" placeholder="New preset name (e.g. Dinner Party)" aria-label="New home preset name" />
+        <button class="mini-btn accent-btn" id="savePresetBtn">+ Save</button>
+      </div>
+      <div class="presets-list" id="homePresetsList"></div>
+    </div>
   </section>
 
   <script src="app.js"></script>
