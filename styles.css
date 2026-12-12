@@ -4,7 +4,7 @@
 
 :root {
   --bg: #e7e5df;
-  --surface: rgba(255, 255, 255, 0.86);
+  --surface: rgba(255, 255, 255, 0.84);
   --surface-hover: rgba(255, 255, 255, 0.96);
   --border: rgba(24, 28, 36, 0.10);
   --shadow: 0 14px 36px rgba(16, 20, 28, 0.14), 0 2px 8px rgba(16, 20, 28, 0.08);
@@ -15,11 +15,12 @@
   --pill-bg: rgba(24, 27, 34, 0.07);
   --switch-off: #cfd4dd;
   --scrim: rgba(16, 20, 28, 0.18);
+  --clock-shadow: 0 2px 14px rgba(255, 255, 255, 0.35);
 }
 
 html[data-theme="dark"] {
   --bg: #080b12;
-  --surface: rgba(19, 24, 36, 0.88);
+  --surface: rgba(19, 24, 36, 0.86);
   --surface-hover: rgba(29, 37, 54, 0.95);
   --border: rgba(255, 255, 255, 0.11);
   --shadow: 0 18px 46px rgba(0, 0, 0, 0.54), 0 2px 10px rgba(0, 0, 0, 0.30);
@@ -30,6 +31,7 @@ html[data-theme="dark"] {
   --pill-bg: rgba(255, 255, 255, 0.09);
   --switch-off: #323c52;
   --scrim: rgba(0, 0, 0, 0.36);
+  --clock-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
 }
 
 * {
@@ -66,6 +68,52 @@ html, body {
   height: 100%;
   display: block;
   cursor: pointer;
+}
+
+/* Large Floating Clock & Date at Top Center */
+.floating-clock-wrap {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  pointer-events: none;
+}
+
+.clock-hero {
+  pointer-events: auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow);
+  border-radius: 22px;
+  padding: 8px 20px 9px;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.clock-hero:hover { background: var(--surface-hover); transform: translateY(-1px); }
+.clock-hero:active { transform: scale(0.96); }
+.clock-hero.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+
+.clock-hero-time {
+  font-size: clamp(1.38rem, 4.4vw, 2.05rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  text-shadow: var(--clock-shadow);
+}
+
+.clock-hero-date {
+  font-size: clamp(0.68rem, 2vw, 0.80rem);
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 2px;
+  letter-spacing: 0.01em;
 }
 
 /* Floating Rounded-Square Corner Docks */
@@ -115,9 +163,9 @@ html, body {
 .squircle-tile:active { transform: scale(0.94); }
 .squircle-tile.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
 
-.tile-icon { font-size: 1.05rem; line-height: 1; }
+.tile-icon { font-size: 1.08rem; line-height: 1; }
 .tile-icon-sm { font-size: 0.92rem; font-weight: 700; line-height: 1; }
-.tile-label { font-size: 0.68rem; font-weight: 700; color: var(--muted); letter-spacing: -0.01em; }
+.tile-label { font-size: 0.70rem; font-weight: 700; color: var(--muted); letter-spacing: -0.01em; }
 
 /* Backdrop Scrim */
 .popover-scrim {
@@ -138,7 +186,7 @@ html, body {
   bottom: max(18px, env(safe-area-inset-bottom));
   transform: translate(-50%, 24px) scale(0.96);
   width: min(372px, calc(100vw - 24px));
-  max-height: min(74dvh, 520px);
+  max-height: min(76dvh, 560px);
   overflow-y: auto;
   padding: 18px 20px 20px;
   border-radius: 26px;
@@ -154,7 +202,7 @@ html, body {
 }
 .floating-sheet.open { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
 
-.sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+.sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .sheet-title-row { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .sheet-header-right { display: flex; align-items: center; gap: 8px; }
 .floating-sheet h2 { font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; }
@@ -169,7 +217,30 @@ html, body {
   font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: grid; place-items: center;
 }
 
-.control-group { display: flex; flex-direction: column; gap: 7px; margin-bottom: 13px; }
+/* Individual Light List Inside Room Sheet */
+.fixture-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.fixture-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--pill-bg);
+}
+
+.fixture-name {
+  font-size: 0.80rem;
+  font-weight: 600;
+}
+
+.control-group { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
 .control-label { display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 600; color: var(--muted); }
 
 input[type="range"] {
@@ -188,11 +259,11 @@ input[type="range"]::-webkit-slider-thumb {
 .swatch-btn { width: 32px; height: 32px; border-radius: 11px; border: 2px solid var(--border); cursor: pointer; transition: transform 0.14s ease; }
 .swatch-btn:active { transform: scale(0.92); }
 
-.switch { position: relative; display: inline-block; width: 48px; height: 28px; }
+.switch { position: relative; display: inline-block; width: 46px; height: 26px; flex-shrink: 0; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .switch-slider { position: absolute; inset: 0; background: var(--switch-off); border-radius: 999px; cursor: pointer; transition: background-color 0.2s ease; }
 .switch-slider::before {
-  content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px;
+  content: ""; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px;
   border-radius: 50%; background: #ffffff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24); transition: transform 0.2s ease;
 }
 .switch input:checked + .switch-slider { background: var(--accent); }
@@ -217,23 +288,10 @@ input[type="range"]::-webkit-slider-thumb {
 .seg-btn { border: none; background: transparent; color: var(--muted); font: inherit; font-size: 0.72rem; font-weight: 600; padding: 5px 11px; border-radius: 9px; cursor: pointer; }
 .seg-btn.active { background: var(--accent); color: #ffffff; }
 
-/* Weather Stats Grid */
-.weather-stats {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-.w-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--pill-bg);
-}
+.weather-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.w-stat { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 14px; background: var(--pill-bg); }
 .w-stat strong { font-size: 0.9rem; font-weight: 700; }
 
-/* Scenes Sheet */
 .scene-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .scene-pill { padding: 10px 8px; border-radius: 14px; font-size: 0.78rem; }
 .rooms-scroll { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }

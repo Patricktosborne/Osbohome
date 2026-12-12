@@ -1,118 +1,152 @@
 /* ==========================================================================
-   Osbohome — Pure Vector 60 FPS Ray-Traced-Look Smart Lighting Floorplan
-   12055 Laurel Terrace Dr, Studio City, CA (34.1426° N, 118.3965° W)
-   Features: Wall/corner AO, soft directional furniture shadows, window-mullion
-   sunbeams, doorway light-spill GI cones, pool caustics, and live weather.
+   Osbohome — Pure Vector 60 FPS Ray-Traced-Look Smart Lighting Map
+   - Simple blurred exterior (no pool) so the house floorplan pops razor-sharp
+   - Single-tap any room: instant smooth ON/OFF toggle
+   - Double-tap any room: opens list of individual lights + color/dim controls
+   - Top-left live Studio City weather + Large Clock & Date at top center
    ========================================================================== */
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
 
-const WORLD = { minX: -14.2, maxX: 15.6, minY: -8.2, maxY: 9.6 };
+// Tightened world bounds centered on the house (pool removed -> bigger house on phone!)
+const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
 const WORLD_W = WORLD.maxX - WORLD.minX;
 const WORLD_H = WORLD.maxY - WORLD.minY;
 const MID_X = 0.5 * (WORLD.minX + WORLD.maxX);
 const MID_Y = 0.5 * (WORLD.minY + WORLD.maxY);
 
+// Every room contains named individual light fixtures (controlled on double-tap!)
 const ROOM_DEFS = [
   {
     id: "Primary_Bedroom", label: "Primary Bed", interior: true,
     rect: [-11.9, 3.05, -6.15, 7.50],
-    lights: [[-8.9, 5.3, 4.4], [-8.7, 3.5, 2.4]],
-    on: false, brightness: 0.85, hex: "#ffd6a5",
+    fixtures: [
+      { id: "ceiling", name: "Ceiling Fixture", pts: [[-8.9, 5.3, 4.4]], on: false },
+      { id: "dresser", name: "Dresser Lamp",    pts: [[-8.7, 3.5, 2.5]], on: false },
+    ],
+    brightness: 0.85, hex: "#ffd6a5",
   },
   {
     id: "Bathroom_1", label: "Bathroom 1", interior: true,
     rect: [-4.95, 4.72, -1.05, 7.50],
-    lights: [[-3.1, 6.2, 3.0], [-1.6, 5.3, 2.0]],
-    on: false, brightness: 0.90, hex: "#eef6ff",
+    fixtures: [
+      { id: "vanity", name: "Vanity Globes", pts: [[-2.5, 6.5, 2.6]], on: false },
+      { id: "main",   name: "Main Ceiling",  pts: [[-3.3, 5.9, 2.8]], on: false },
+      { id: "shower", name: "Shower Can",    pts: [[-1.6, 5.3, 2.0]], on: false },
+    ],
+    brightness: 0.90, hex: "#eef6ff",
   },
   {
     id: "Hallway", label: "Hallway", interior: true,
     rect: [-6.15, 3.58, -1.05, 4.72],
-    lights: [[-3.6, 4.15, 3.2]],
-    on: false, brightness: 0.75, hex: "#ffdfb5",
+    fixtures: [
+      { id: "hall_can", name: "Hallway Can", pts: [[-3.6, 4.15, 3.3]], on: false },
+    ],
+    brightness: 0.75, hex: "#ffdfb5",
   },
   {
     id: "Bedroom_2", label: "Bedroom 2", interior: true,
     rect: [-1.05, 3.58, 3.50, 7.50],
-    lights: [[1.2, 5.5, 3.8]],
-    on: false, brightness: 0.85, hex: "#ffe2bd",
+    fixtures: [
+      { id: "bed2_can", name: "Ceiling Light", pts: [[1.2, 5.5, 3.9]], on: false },
+    ],
+    brightness: 0.85, hex: "#ffe2bd",
   },
   {
     id: "Foyer", label: "Foyer", interior: true,
     rect: [-8.10, 1.08, -6.15, 3.05],
-    lights: [[-7.12, 2.08, 2.6]],
-    on: true, brightness: 0.80, hex: "#ffe2be",
+    fixtures: [
+      { id: "dome", name: "Glass Dome Light", pts: [[-7.12, 2.08, 2.6]], on: true },
+    ],
+    brightness: 0.80, hex: "#ffe2be",
   },
   {
     id: "Living_Room", label: "Living Room", interior: true,
     rect: [-6.15, -1.18, 1.50, 3.58],
-    lights: [
-      [-5.3, 2.2, 2.7], [-5.3, 0.0, 2.7],
-      [-3.7, 2.2, 2.7], [-3.7, 0.0, 2.7],
-      [-2.1, 2.2, 2.7], [-2.1, 0.0, 2.7],
-      [-0.5, 2.2, 2.7], [-0.5, 0.0, 2.7],
+    fixtures: [
+      {
+        id: "cans", name: "Recessed Cans (8)", on: true,
+        pts: [
+          [-5.3, 2.2, 2.6], [-5.3, 0.0, 2.6],
+          [-3.7, 2.2, 2.6], [-3.7, 0.0, 2.6],
+          [-2.1, 2.2, 2.6], [-2.1, 0.0, 2.6],
+          [-0.5, 2.2, 2.6], [-0.5, 0.0, 2.6],
+        ],
+      },
+      { id: "tripod", name: "Tripod Floor Lamp", pts: [[-5.4, -0.7, 2.7]], on: true },
     ],
-    on: true, brightness: 0.90, hex: "#ffd8a8",
+    brightness: 0.90, hex: "#ffd8a8",
   },
   {
     id: "Garage", label: "Garage", interior: true,
     rect: [-6.15, -7.05, -0.05, -1.18],
-    lights: [[-3.1, -4.1, 4.8]],
-    on: false, brightness: 0.80, hex: "#f0f5ff",
+    fixtures: [
+      { id: "overhead", name: "Garage Overhead", pts: [[-3.1, -4.1, 4.8]], on: false },
+    ],
+    brightness: 0.80, hex: "#f0f5ff",
   },
   {
     id: "Dining_Room", label: "Dining Room", interior: true,
     rect: [-0.05, -5.80, 3.50, -1.18],
-    lights: [[1.7, -3.5, 4.0]],
-    on: true, brightness: 0.85, hex: "#ffd49e",
+    fixtures: [
+      { id: "pendant", name: "Drum Pendant", pts: [[1.7, -3.5, 4.0]], on: true },
+    ],
+    brightness: 0.85, hex: "#ffd49e",
   },
   {
     id: "Breakfast_Nook", label: "Breakfast Nook", interior: true,
     rect: [3.50, -7.05, 5.65, -3.80],
-    lights: [[4.6, -5.5, 3.0]],
-    on: false, brightness: 0.85, hex: "#ffe0b8",
+    fixtures: [
+      { id: "nook_can", name: "Nook Can Light", pts: [[4.6, -5.5, 3.0]], on: false },
+    ],
+    brightness: 0.85, hex: "#ffe0b8",
   },
   {
     id: "Kitchen", label: "Kitchen", interior: true,
     rect: [5.65, -7.05, 10.15, -2.40],
-    lights: [[7.8, -5.3, 4.0], [9.4, -5.2, 2.6], [8.5, -3.4, 2.6]],
-    on: true, brightness: 0.95, hex: "#fff4e2",
+    fixtures: [
+      { id: "main",     name: "Main Ceiling Cans", pts: [[7.8, -5.3, 3.9], [8.5, -3.4, 2.5]], on: true },
+      { id: "sink",     name: "Over-Sink Can",     pts: [[9.5, -5.2, 2.4]], on: true },
+      { id: "undercab", name: "Under-Cabinet",     pts: [[7.6, -6.5, 2.2], [9.5, -6.1, 2.0]], on: true },
+    ],
+    brightness: 0.95, hex: "#fff4e2",
   },
   {
     id: "Bedroom_3", label: "Bedroom 3", interior: true,
     rect: [3.50, -3.80, 7.25, -0.36],
-    lights: [[5.35, -2.05, 3.6]],
-    on: false, brightness: 0.85, hex: "#ffdfb5",
+    fixtures: [
+      { id: "bed3_can", name: "Ceiling Light", pts: [[5.35, -2.05, 3.6]], on: false },
+    ],
+    brightness: 0.85, hex: "#ffdfb5",
   },
   {
     id: "Bathroom_2", label: "Bathroom 2", interior: true,
     rect: [7.25, -2.40, 10.15, -0.36],
-    lights: [[8.5, -1.4, 2.6]],
-    on: false, brightness: 0.85, hex: "#f4f8ff",
+    fixtures: [
+      { id: "ba2_can", name: "Bath 2 Light", pts: [[8.5, -1.4, 2.6]], on: false },
+    ],
+    brightness: 0.85, hex: "#f4f8ff",
   },
   {
     id: "Front_Porch", label: "Front Porch", interior: false,
     rect: [-8.30, -1.32, -6.15, 1.08],
-    lights: [[-7.15, -0.15, 3.4]],
-    on: true, brightness: 0.90, hex: "#ffc882",
+    fixtures: [
+      { id: "lantern", name: "Porch Carriage Lantern", pts: [[-7.15, -0.15, 3.2]], on: true },
+    ],
+    brightness: 0.90, hex: "#ffc882",
   },
   {
     id: "Backyard_Patio", label: "Backyard Patio", interior: false,
     rect: [1.50, -0.36, 7.10, 7.45],
-    lights: [[4.2, 2.2, 5.4], [5.8, 4.8, 4.8], [13.8, 2.0, 4.8]],
-    on: true, brightness: 0.90, hex: "#ffbe73",
-  },
-  {
-    id: "Backyard_Pool", label: "Pool & Spa", interior: false,
-    rect: [8.00, 5.20, 14.35, 8.65],
-    lights: [[10.3, 6.95, 4.8], [13.2, 6.95, 3.4]],
-    on: true, brightness: 1.00, hex: "#33d6ff",
+    fixtures: [
+      { id: "strings", name: "String Lights",  pts: [[4.3, 2.2, 5.2], [5.4, 4.9, 4.4]], on: true },
+      { id: "sconce",  name: "Patio Sconce",   pts: [[3.6, 0.2, 2.8]], on: true },
+    ],
+    brightness: 0.90, hex: "#ffbe73",
   },
 ];
 
-// Exterior windows & glass doors (with mullion count for ray-traced window-grid sunbeams!)
 const WINDOWS = [
   { room: "Primary_Bedroom", side: "W", x0: -11.9, y0: 4.60, x1: -11.9, y1: 6.00, panes: 3 },
   { room: "Primary_Bedroom", side: "S", x0: -10.45, y0: 3.05, x1: -9.25, y1: 3.05, panes: 3 },
@@ -128,8 +162,6 @@ const WINDOWS = [
   { room: "Bedroom_3",       side: "N", x0: 4.10,  y0: -0.36, x1: 6.20,  y1: -0.36, panes: 4 },
 ];
 
-// Open interior doorways / arches for realistic GI light spill between adjacent rooms!
-// (from -> to, portal segment p0..p1, spill normal nx, ny pointing into `to`)
 const PORTALS = [
   { from: "Living_Room", to: "Foyer",          x0: -6.15, y0: 1.45, x1: -6.15, y1: 2.85, nx: -1, ny: 0 },
   { from: "Foyer",       to: "Living_Room",    x0: -6.15, y0: 1.45, x1: -6.15, y1: 2.85, nx:  1, ny: 0 },
@@ -142,9 +174,7 @@ const PORTALS = [
   { from: "Breakfast_Nook", to: "Kitchen",     x0:  5.65, y0:-6.10, x1:  5.65, y1:-4.95, nx:  1, ny: 0 },
 ];
 
-// Furniture definitions (room, x, y, w, h, rad, heightFactor) for soft ray-traced drop shadows!
 const FURNITURE = [
-  // Primary Bedroom
   { room: "Primary_Bedroom", x: -9.85, y: 5.05, w: 1.90, h: 2.15, r: 0.14, z: 0.55 },
   { room: "Primary_Bedroom", x: -10.55, y: 6.65, w: 0.56, h: 0.54, r: 0.06, z: 0.45 },
   { room: "Primary_Bedroom", x: -7.82, y: 6.65, w: 0.56, h: 0.54, r: 0.06, z: 0.45 },
@@ -152,30 +182,20 @@ const FURNITURE = [
   { room: "Primary_Bedroom", x: -7.05, y: 5.02, w: 0.72, h: 0.76, r: 0.10, z: 0.62 },
   { room: "Primary_Bedroom", x: -11.82, y: 3.12, w: 0.95, h: 1.44, r: 0.04, z: 1.10 },
   { room: "Primary_Bedroom", x: -11.82, y: 6.02, w: 0.95, h: 1.42, r: 0.04, z: 1.10 },
-  // Bath 1
   { room: "Bathroom_1", x: -4.85, y: 5.10, w: 0.80, h: 1.65, r: 0.15, z: 0.45 },
   { room: "Bathroom_1", x: -2.85, y: 6.05, w: 0.62, h: 1.35, r: 0.06, z: 0.68 },
   { room: "Bathroom_1", x: -4.00, y: 6.95, w: 0.45, h: 0.45, r: 0.14, z: 0.42 },
-  // Bed 2
   { room: "Bedroom_2", x: 0.95, y: 5.65, w: 2.25, h: 1.65, r: 0.12, z: 1.05 },
-  // Living Room
   { room: "Living_Room", x: -3.90, y: 1.95, w: 2.40, h: 0.86, r: 0.14, z: 0.68 },
   { room: "Living_Room", x: -5.25, y: -0.45, w: 0.92, h: 0.92, r: 0.14, z: 0.62 },
   { room: "Living_Room", x: -3.25, y: -1.12, w: 1.75, h: 0.36, r: 0.04, z: 0.85 },
   { room: "Living_Room", x: -0.20, y: 2.75, w: 1.45, h: 0.58, r: 0.06, z: 0.95 },
-  // Kitchen & Nook
   { room: "Kitchen", x: 5.80, y: -6.95, w: 4.25, h: 0.68, r: 0.04, z: 0.78 },
   { room: "Kitchen", x: 9.45, y: -6.95, w: 0.65, h: 3.60, r: 0.04, z: 0.78 },
   { room: "Kitchen", x: 6.10, y: -4.40, w: 0.85, h: 0.85, r: 0.06, z: 1.25 },
   { room: "Breakfast_Nook", x: 3.65, y: -6.95, w: 1.85, h: 0.65, r: 0.06, z: 0.65 },
-  // Bed 3
   { room: "Bedroom_3", x: 3.85, y: -3.55, w: 1.85, h: 1.35, r: 0.12, z: 0.55 },
   { room: "Bedroom_3", x: 6.75, y: -2.85, w: 0.42, h: 1.45, r: 0.05, z: 0.90 },
-  // Backyard Patio Seating
-  { room: "Backyard_Patio", x: 4.25, y: 0.45, w: 1.55, h: 0.75, r: 0.08, z: 0.52 },
-  { room: "Backyard_Patio", x: 4.55, y: 1.85, w: 0.95, h: 0.65, r: 0.06, z: 0.36 },
-  { room: "Backyard_Patio", x: 4.05, y: 2.85, w: 0.72, h: 0.72, r: 0.08, z: 0.52 },
-  { room: "Backyard_Patio", x: 5.10, y: 2.85, w: 0.72, h: 0.72, r: 0.08, z: 0.52 },
 ];
 
 function getStudioCityNowHour() {
@@ -189,6 +209,16 @@ function getStudioCityNowHour() {
   } catch {
     const d = new Date();
     return d.getHours() + d.getMinutes() / 60;
+  }
+}
+
+function getStudioCityDateLabel() {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric"
+    }).format(new Date());
+  } catch {
+    return new Date().toDateString();
   }
 }
 
@@ -208,11 +238,16 @@ const state = {
   },
   rooms: ROOM_DEFS.map(r => {
     const rgb = hexToRgb(r.hex);
+    const fixtures = r.fixtures.map(f => ({ ...f, curBright: f.on ? r.brightness : 0 }));
+    const anyOn = fixtures.some(f => f.on);
     return {
       ...r,
-      curBright: r.on ? r.brightness : 0,
+      fixtures,
+      on: anyOn,
+      curBright: anyOn ? r.brightness : 0,
       curR: rgb.r, curG: rgb.g, curB: rgb.b,
       highlight: 0,
+      tapFlash: 0,
     };
   }),
 };
@@ -229,9 +264,9 @@ const timeSheet = document.getElementById("timeSheet");
 const weatherSheet = document.getElementById("weatherSheet");
 const scenesSheet = document.getElementById("scenesSheet");
 
+const heroClock = document.getElementById("heroClock");
+const heroDate = document.getElementById("heroDate");
 const timeTileBtn = document.getElementById("timeTileBtn");
-const timeTileIcon = document.getElementById("timeTileIcon");
-const timeTileText = document.getElementById("timeTileText");
 const weatherTileBtn = document.getElementById("weatherTileBtn");
 const weatherTileIcon = document.getElementById("weatherTileIcon");
 const weatherTileTemp = document.getElementById("weatherTileTemp");
@@ -239,6 +274,7 @@ const scenesTileBtn = document.getElementById("scenesTileBtn");
 const countTileText = document.getElementById("countTileText");
 const quickOffBtn = document.getElementById("quickOffBtn");
 
+const fixtureList = document.getElementById("fixtureList");
 const inspSwatch = document.getElementById("inspSwatch");
 const inspRoomName = document.getElementById("inspRoomName");
 const inspStatusText = document.getElementById("inspStatusText");
@@ -259,7 +295,7 @@ const pauseIcon = document.getElementById("pauseIcon");
 const roomsList = document.getElementById("roomsList");
 
 // --------------------------------------------------------------------------
-// Math, Color & NOAA Solar Position
+// Math, Color & NOAA Solar Helpers
 // --------------------------------------------------------------------------
 function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -302,11 +338,11 @@ function hsvToHex(h, s, v = 100) {
   else             { r = c; g = 0; b = x; }
   return rgbToHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
 }
-function formatHour(h, compact = false) {
+function formatHour(h) {
   const hm = ((h % 24) + 24) % 24;
   let hh = Math.floor(hm), mm = Math.round((hm - hh) * 60);
   if (mm === 60) { hh = (hh + 1) % 24; mm = 0; }
-  const ampm = hh < 12 ? (compact ? "A" : " AM") : (compact ? "P" : " PM");
+  const ampm = hh < 12 ? " AM" : " PM";
   const hh12 = hh % 12 === 0 ? 12 : hh % 12;
   return `${hh12}:${String(mm).padStart(2, "0")}${ampm}`;
 }
@@ -337,19 +373,16 @@ function computeSun(hour) {
 // Live Studio City Weather (Open-Meteo)
 // --------------------------------------------------------------------------
 const WMO_CODES = {
-  0:  ["Clear Sky",       "☀️", "🌙", 0.05, false],
-  1:  ["Mostly Clear",    "🌤️", "🌙", 0.15, false],
-  2:  ["Partly Cloudy",   "⛅", "☁️", 0.40, false],
-  3:  ["Overcast",        "☁️", "☁️", 0.72, false],
-  45: ["Foggy",           "🌫️", "🌫️", 0.65, false],
-  48: ["Mist",            "🌫️", "🌫️", 0.65, false],
-  51: ["Light Drizzle",   "🌦️", "🌧️", 0.75, true ],
-  53: ["Drizzle",         "🌦️", "🌧️", 0.80, true ],
-  61: ["Light Rain",      "🌧️", "🌧️", 0.85, true ],
-  63: ["Rain",            "🌧️", "🌧️", 0.90, true ],
-  65: ["Heavy Rain",      "🌧️", "🌧️", 0.95, true ],
-  80: ["Rain Showers",    "🌦️", "🌧️", 0.80, true ],
-  95: ["Thunderstorm",    "⛈️", "⛈️", 0.95, true ],
+  0:  ["Clear Sky",     "☀️", "🌙", 0.05, false],
+  1:  ["Mostly Clear",  "🌤️", "🌙", 0.15, false],
+  2:  ["Partly Cloudy", "⛅", "☁️", 0.40, false],
+  3:  ["Overcast",      "☁️", "☁️", 0.72, false],
+  45: ["Foggy",         "🌫️", "🌫️", 0.65, false],
+  51: ["Light Drizzle", "🌦️", "🌧️", 0.75, true ],
+  61: ["Light Rain",    "🌧️", "🌧️", 0.85, true ],
+  63: ["Rain",          "🌧️", "🌧️", 0.90, true ],
+  80: ["Showers",       "🌦️", "🌧️", 0.80, true ],
+  95: ["Thunderstorm",  "⛈️", "⛈️", 0.95, true ],
 };
 
 async function fetchStudioCityWeather() {
@@ -367,7 +400,7 @@ async function fetchStudioCityWeather() {
     const fmtIso = (iso) => {
       if (!iso) return "--:--";
       const [hh, mm] = (iso.split("T")[1] || "0:0").split(":").map(Number);
-      return formatHour(hh + mm / 60, false);
+      return formatHour(hh + mm / 60);
     };
     Object.assign(state.weather, {
       temp: Math.round(cur.temperature_2m),
@@ -404,7 +437,7 @@ function syncWeatherUI() {
 }
 
 // --------------------------------------------------------------------------
-// Viewport Transforms
+// Viewport & Transforms
 // --------------------------------------------------------------------------
 function updateViewport() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -416,9 +449,11 @@ function updateViewport() {
   const rotated = vh > vw * 1.05;
   const effW = rotated ? WORLD_H : WORLD_W;
   const effH = rotated ? WORLD_W : WORLD_H;
-  const pad = rotated ? 0.94 : 0.90;
-  const scale = Math.min((vw * pad) / effW, (vh * pad) / effH);
-  Object.assign(view, { vw, vh, rotated, scale, cx: vw * 0.5, cy: vh * 0.5 });
+  // Leave clean top breathing room for the large clock & date on portrait phone
+  const topReserve = rotated ? 76 : 56;
+  const availH = Math.max(240, vh - topReserve);
+  const scale = Math.min((vw * 0.92) / effW, (availH * 0.92) / effH);
+  Object.assign(view, { vw, vh, rotated, scale, cx: vw * 0.5, cy: topReserve + availH * 0.5 });
 }
 
 function applyWorldTransform(c) {
@@ -444,11 +479,7 @@ function drawRoundedRect(c, x, y, w, h, r) {
   c.closePath();
 }
 
-// ==========================================================================
-// RAY-TRACED GLOBAL ILLUMINATION & SOFT-SHADOW VECTOR RENDERER
-// ==========================================================================
-function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.65, alpha = 0.42) {
-  // Soft ray-traced wall-floor contact ambient occlusion along all 4 walls!
+function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.68, alpha = 0.40) {
   const w = x1 - x0, h = y1 - y0;
   const d = Math.min(depth, w * 0.35, h * 0.35);
 
@@ -469,6 +500,9 @@ function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.65, alpha = 0.42)
   c.fillStyle = g; c.fillRect(x0, y1 - d, w, d);
 }
 
+// ==========================================================================
+// 60 FPS RENDERER: BLURRED SIMPLE EXTERIOR + RAZOR-SHARP RAY-TRACED HOUSE
+// ==========================================================================
 function drawScene(timeSec) {
   const { elDeg, azDeg } = computeSun(state.displayHour);
   const dayFac = smoothstep(-4, 18, elDeg);
@@ -481,13 +515,6 @@ function drawScene(timeSec) {
   let yardBg = mixRgb(bgNight, bgDay, dayFac);
   yardBg = mixRgb(yardBg, bgGold, goldenFac * 0.45);
 
-  // 50% dimmed exterior canvas backdrop
-  ctx.fillStyle = rgba(yardBg.map(v => v * 0.48), 1);
-  ctx.fillRect(0, 0, view.vw, view.vh);
-
-  ctx.save();
-  applyWorldTransform(ctx);
-
   const azRad = azDeg * Math.PI / 180;
   const rayX = -Math.sin(azRad);
   const rayY = -Math.cos(azRad);
@@ -496,113 +523,81 @@ function drawScene(timeSec) {
   const shadowLen = sunVisible ? clamp(2.8 / Math.max(0.22, Math.tan(Math.max(4, elDeg) * Math.PI / 180)), 0.7, 7.2) : 0;
   const sunColor = mixRgb([255, 136, 58], [255, 245, 224], smoothstep(0, 24, elDeg));
 
-  // =========================================================================
-  // 1. EXTERIOR SITE PLAN (50% Dimmed Clay Palette + Soft Cast House Shadows)
-  // =========================================================================
-  const extMul = 0.50;
-  const yardLawn = mixRgb([13, 20, 18], [116, 128, 114], dayFac).map(v => v * extMul);
-  const concrete = mixRgb([22, 26, 34], [180, 180, 176], dayFac).map(v => v * extMul);
-  const woodDeck = mixRgb([18, 17, 22], [112, 108, 104], dayFac).map(v => v * extMul);
+  // Fill entire viewport with 50% dimmed backdrop
+  ctx.fillStyle = rgba(yardBg.map(v => v * 0.46), 1);
+  ctx.fillRect(0, 0, view.vw, view.vh);
 
-  ctx.fillStyle = rgba(concrete, 1);
-  ctx.fillRect(-14.2, -7.15, 8.05, 5.70);
+  // =========================================================================
+  // PASS 1: SIMPLE, SOFTLY BLURRED EXTERIOR (NO POOL, ZERO CLUTTER!)
+  // =========================================================================
+  ctx.save();
+  ctx.filter = "blur(8px)";
+  applyWorldTransform(ctx);
+
+  const extMul = 0.48;
+  const yardLawn = mixRgb([12, 18, 17], [108, 120, 108], dayFac).map(v => v * extMul);
+  const concrete = mixRgb([20, 24, 32], [170, 170, 166], dayFac).map(v => v * extMul);
+  const woodDeck = mixRgb([18, 17, 22], [108, 104, 100], dayFac).map(v => v * extMul);
+
+  // Simple soft lawn field
   ctx.fillStyle = rgba(yardLawn, 1);
-  ctx.fillRect(-14.2, -1.45, 8.05, 11.0);
-  ctx.fillRect(7.0, -7.15, 8.6, 12.2);
+  ctx.fillRect(-16, -10, 32, 22);
 
-  // Curved walkway
-  ctx.strokeStyle = rgba(concrete, 0.9);
-  ctx.lineWidth = 0.95; ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-8.3, -0.1);
-  ctx.bezierCurveTo(-10.5, 0.4, -12.4, 1.4, -14.2, 2.0);
-  ctx.stroke();
-
-  // Front Porch & Backyard Patio/Deck
+  // Simple soft driveway & porch
   ctx.fillStyle = rgba(concrete, 1);
+  ctx.fillRect(-16, -7.15, 9.85, 5.75);
   ctx.fillRect(-8.30, -1.32, 2.15, 2.40);
+
+  // Simple backyard patio & deck (no pool, no clutter)
   ctx.fillRect(1.50, -1.20, 2.04, 4.78);
   ctx.fillStyle = rgba(woodDeck, 1);
-  ctx.fillRect(3.54, -0.36, 3.55, 7.80);
+  ctx.fillRect(3.54, -0.36, 3.65, 7.80);
 
-  // Teak Pool Deck + Shimmering Ray-Traced Pool Caustics
-  ctx.fillStyle = rgba(mixRgb([24, 22, 26], [150, 146, 138], dayFac).map(v => v * extMul), 1);
-  ctx.fillRect(7.30, 3.80, 7.85, 5.55);
-
-  const poolRoom = state.rooms.find(r => r.id === "Backyard_Pool");
-  const poolBase = mixRgb([10, 28, 44], [62, 136, 172], dayFac);
-  ctx.fillStyle = rgba(poolBase, 0.95);
-  drawRoundedRect(ctx, 8.15, 5.40, 6.00, 3.10, 0.25);
-  ctx.fill();
-
-  // Animated water caustics inside pool
-  ctx.save();
-  drawRoundedRect(ctx, 8.15, 5.40, 6.00, 3.10, 0.25);
-  ctx.clip();
-  const causticAlpha = 0.08 + 0.16 * dayFac + 0.22 * (poolRoom ? poolRoom.curBright : 0);
-  ctx.strokeStyle = rgba([190, 240, 255], causticAlpha);
-  ctx.lineWidth = 0.06;
-  for (let i = 0; i < 6; i++) {
-    const ry = 5.65 + i * 0.52 + Math.sin(timeSec * 1.3 + i * 1.1) * 0.09;
-    ctx.beginPath();
-    ctx.moveTo(8.2, ry);
-    ctx.bezierCurveTo(10.0, ry + Math.cos(timeSec * 1.1 + i) * 0.18, 12.2, ry - Math.sin(timeSec * 0.9 + i) * 0.18, 14.2, ry);
-    ctx.stroke();
-  }
-  ctx.restore();
-  ctx.strokeStyle = rgba([200, 215, 228], 0.35);
-  ctx.lineWidth = 0.12;
-  ctx.beginPath(); ctx.moveTo(12.25, 5.45); ctx.lineTo(12.25, 8.45); ctx.stroke();
-
-  // Soft Multi-Layer Ray-Traced Exterior House Shadow (Umbra + Penumbra!)
+  // Soft cast shadow of the house across the blurred exterior
   if (sunVisible && sunStrength > 0.02) {
-    const layers = [
-      [0.32, 0.22 * sunStrength],
-      [0.46, 0.16 * sunStrength],
-      [0.62, 0.10 * sunStrength],
-    ];
-    for (const [f, a] of layers) {
-      ctx.save();
-      ctx.fillStyle = `rgba(3, 6, 12, ${a})`;
-      ctx.translate(rayX * shadowLen * f, rayY * shadowLen * f);
-      ctx.fillRect(-11.9, 3.05, 15.4, 4.45);
-      ctx.fillRect(-8.10, -7.05, 11.6, 10.63);
-      ctx.fillRect(3.50, -7.05, 6.65, 6.69);
-      ctx.restore();
-    }
+    ctx.save();
+    ctx.fillStyle = `rgba(2, 5, 10, ${0.38 * sunStrength})`;
+    ctx.translate(rayX * shadowLen * 0.46, rayY * shadowLen * 0.46);
+    ctx.fillRect(-11.9, 3.05, 15.4, 4.45);
+    ctx.fillRect(-8.10, -7.05, 11.6, 10.63);
+    ctx.fillRect(3.50, -7.05, 6.65, 6.69);
+    ctx.restore();
   }
 
-  // Backyard Pergola Slats + Projected Directional Slat Shadows!
-  if (sunVisible && sunStrength > 0.04) {
+  // Outdoor lights (Front Porch & Backyard Patio) glowing softly onto the blurred yard
+  for (const r of state.rooms) {
+    if (r.interior || r.curBright <= 0.004) continue;
+    const col = [r.curR, r.curG, r.curB];
     ctx.save();
-    ctx.strokeStyle = `rgba(3, 6, 12, ${0.28 * sunStrength})`;
-    ctx.lineWidth = 0.10;
-    const psx = rayX * shadowLen * 0.28;
-    const psy = rayY * shadowLen * 0.28;
-    for (let y = 3.85; y <= 7.35; y += 0.42) {
-      ctx.beginPath(); ctx.moveTo(3.55 + psx, y + psy); ctx.lineTo(7.15 + psx, y + psy); ctx.stroke();
+    ctx.globalCompositeOperation = "lighter";
+    for (const f of r.fixtures) {
+      if (f.curBright <= 0.004) continue;
+      for (const [lx, ly, rad] of f.pts) {
+        const g = ctx.createRadialGradient(lx, ly, 0.05, lx, ly, rad);
+        g.addColorStop(0, rgba(col, 0.55 * f.curBright));
+        g.addColorStop(0.5, rgba(col, 0.18 * f.curBright));
+        g.addColorStop(1, rgba(col, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
+      }
     }
     ctx.restore();
   }
-  ctx.strokeStyle = rgba(mixRgb([42, 48, 60], [218, 218, 214], dayFac).map(v => v * 0.65), 0.78);
-  ctx.lineWidth = 0.09;
-  for (let y = 3.85; y <= 7.35; y += 0.42) {
-    ctx.beginPath(); ctx.moveTo(3.55, y); ctx.lineTo(7.15, y); ctx.stroke();
-  }
-  for (let x = 3.75; x <= 7.05; x += 0.46) {
-    ctx.beginPath(); ctx.moveTo(x, 3.75); ctx.lineTo(x, 7.45); ctx.stroke();
-  }
+  ctx.restore(); // End blurred exterior pass!
 
   // =========================================================================
-  // 2. NEUTRAL 18% GREY ARCHITECTURAL FLOORPLAN + RAY-TRACED WALL AO
+  // PASS 2: RAZOR-SHARP RAY-TRACED HOUSE FLOORPLAN ON TOP
   // =========================================================================
+  ctx.save();
+  ctx.filter = "none";
+  applyWorldTransform(ctx);
+
   const floorBase = mixRgb([22, 26, 36], [118, 122, 128], dayFac * 0.58);
   for (const r of state.rooms) {
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
     ctx.fillStyle = rgba(floorBase, 1);
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    // Soft ray-traced interior wall-floor ambient occlusion!
     drawRoomAmbientOcclusion(ctx, x0, y0, x1, y1, 0.72, 0.36 + 0.10 * dayFac);
   }
 
@@ -611,9 +606,7 @@ function drawScene(timeSec) {
   drawRoundedRect(ctx, -4.65, -0.35, 4.10, 3.05, 0.10);
   ctx.fill();
 
-  // =========================================================================
-  // 3. RAY-TRACED WINDOW-MULLION SUNBEAMS (SOFT PENUMBRA + PANE SHADOWS!)
-  // =========================================================================
+  // Window-mullion sunbeams
   if (sunVisible && sunStrength > 0.03) {
     const beamLen = clamp(2.6 / Math.max(0.26, Math.tan(Math.max(8, elDeg) * Math.PI / 180)), 0.8, 4.0);
     for (const w of WINDOWS) {
@@ -623,20 +616,14 @@ function drawScene(timeSec) {
         (w.side === "N" && rayY < -0.08) ||
         (w.side === "S" && rayY >  0.08);
       if (!inward) continue;
-
       const rm = state.rooms.find(r => r.id === w.room);
       if (!rm) continue;
       const [rx0, ry0, rx1, ry1] = rm.rect;
 
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(rx0, ry0, rx1 - rx0, ry1 - ry0);
-      ctx.clip();
+      ctx.beginPath(); ctx.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); ctx.clip();
+      const dx = rayX * beamLen, dy = rayY * beamLen;
 
-      const dx = rayX * beamLen;
-      const dy = rayY * beamLen;
-
-      // Soft outer indirect bounce halo around sunbeam
       const halo = ctx.createLinearGradient(w.x0, w.y0, w.x0 + dx * 1.35, w.y0 + dy * 1.35);
       halo.addColorStop(0, rgba(sunColor, 0.22 * sunStrength));
       halo.addColorStop(1, rgba(sunColor, 0));
@@ -644,12 +631,9 @@ function drawScene(timeSec) {
       ctx.fillStyle = halo;
       ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
 
-      // Individual crisp window-pane sunbeams separated by mullion shadows!
-      const panes = w.panes || 3;
-      const gap = 0.055;
+      const panes = w.panes || 3, gap = 0.055;
       for (let p = 0; p < panes; p++) {
-        const t0 = p / panes + gap * 0.5;
-        const t1 = (p + 1) / panes - gap * 0.5;
+        const t0 = p / panes + gap * 0.5, t1 = (p + 1) / panes - gap * 0.5;
         const px0 = lerp(w.x0, w.x1, t0), py0 = lerp(w.y0, w.y1, t0);
         const px1 = lerp(w.x0, w.x1, t1), py1 = lerp(w.y0, w.y1, t1);
         const grad = ctx.createLinearGradient(px0, py0, px0 + dx, py0 + dy);
@@ -658,20 +642,14 @@ function drawScene(timeSec) {
         grad.addColorStop(1, rgba(sunColor, 0));
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.moveTo(px0, py0);
-        ctx.lineTo(px1, py1);
-        ctx.lineTo(px1 + dx, py1 + dy);
-        ctx.lineTo(px0 + dx, py0 + dy);
-        ctx.closePath();
-        ctx.fill();
+        ctx.moveTo(px0, py0); ctx.lineTo(px1, py1); ctx.lineTo(px1 + dx, py1 + dy); ctx.lineTo(px0 + dx, py0 + dy);
+        ctx.closePath(); ctx.fill();
       }
       ctx.restore();
     }
   }
 
-  // =========================================================================
-  // 4. RAY-TRACED SOFT DIRECTIONAL FURNITURE SHADOWS + CLAY FURNITURE
-  // =========================================================================
+  // Soft directional furniture shadows + clay furniture
   const furnFill = mixRgb([34, 40, 52], [150, 152, 156], dayFac * 0.58);
   const furnTop  = mixRgb([46, 52, 66], [166, 168, 172], dayFac * 0.58);
   const furnEdge = mixRgb([18, 22, 30], [92, 95, 102], dayFac * 0.58);
@@ -679,18 +657,14 @@ function drawScene(timeSec) {
   for (const f of FURNITURE) {
     const rm = state.rooms.find(r => r.id === f.room);
     const fcx = f.x + f.w * 0.5, fcy = f.y + f.h * 0.5;
-
-    // Compute shadow vector away from dominant light (room primary light or sun)
     let shx = rayX * 0.22 * f.z, shy = rayY * 0.22 * f.z;
-    if (rm && rm.curBright > 0.15 && rm.lights.length > 0) {
-      const [lx, ly] = rm.lights[0];
+    if (rm && rm.curBright > 0.15 && rm.fixtures.length > 0) {
+      const [lx, ly] = rm.fixtures[0].pts[0];
       const vx = fcx - lx, vy = fcy - ly;
       const dist = Math.max(0.4, Math.hypot(vx, vy));
-      shx = (vx / dist) * 0.22 * f.z;
-      shy = (vy / dist) * 0.22 * f.z;
+      shx = (vx / dist) * 0.22 * f.z; shy = (vy / dist) * 0.22 * f.z;
     }
 
-    // Multi-pass soft ray-traced penumbra shadow under furniture
     ctx.save();
     ctx.fillStyle = `rgba(0, 0, 0, ${0.18 + 0.14 * (rm ? rm.curBright : 0)})`;
     drawRoundedRect(ctx, f.x + shx * 1.15 - 0.06, f.y + shy * 1.15 - 0.06, f.w + 0.12, f.h + 0.12, f.r + 0.06);
@@ -699,19 +673,15 @@ function drawScene(timeSec) {
     drawRoundedRect(ctx, f.x + shx * 0.55 - 0.02, f.y + shy * 0.55 - 0.02, f.w + 0.04, f.h + 0.04, f.r + 0.02);
     ctx.fill();
 
-    // Sculpted 3D clay furniture top with subtle top-lit gradient
     const fg = ctx.createLinearGradient(f.x, f.y, f.x + f.w, f.y + f.h);
-    fg.addColorStop(0, rgba(furnFill, 1));
-    fg.addColorStop(1, rgba(furnTop, 1));
-    ctx.fillStyle = fg;
-    ctx.strokeStyle = rgba(furnEdge, 0.55);
-    ctx.lineWidth = 0.04;
+    fg.addColorStop(0, rgba(furnFill, 1)); fg.addColorStop(1, rgba(furnTop, 1));
+    ctx.fillStyle = fg; ctx.strokeStyle = rgba(furnEdge, 0.55); ctx.lineWidth = 0.04;
     drawRoundedRect(ctx, f.x, f.y, f.w, f.h, f.r);
     ctx.fill(); ctx.stroke();
     ctx.restore();
   }
 
-  // Dining Room round table & 4 chairs with soft contact shadows
+  // Dining Room round table & 4 chairs
   const drawRoundFurn = (cx, cy, rad) => {
     ctx.fillStyle = "rgba(0,0,0,0.26)";
     ctx.beginPath(); ctx.arc(cx + 0.06, cy - 0.06, rad + 0.06, 0, Math.PI * 2); ctx.fill();
@@ -725,44 +695,35 @@ function drawScene(timeSec) {
   }
   drawRoundFurn(1.70, -3.50, 0.82);
 
-  // =========================================================================
-  // 5. RAY-TRACED MULTI-BOUNCE ADDITIVE ROOM LIGHTING + DOORWAY GI SPILL!
-  // =========================================================================
+  // Per-Fixture Smooth Additive Interior Lighting (Zero wall leakage!)
   for (const r of state.rooms) {
-    if (r.curBright <= 0.004) continue;
+    if (!r.interior || r.curBright <= 0.004) continue;
     const [x0, y0, x1, y1] = r.rect;
     const col = [r.curR, r.curG, r.curB];
 
     ctx.save();
-    if (r.interior) {
-      ctx.beginPath();
-      ctx.rect(x0, y0, x1 - x0, y1 - y0);
-      ctx.clip();
-    }
+    ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
     ctx.globalCompositeOperation = "lighter";
 
-    // Soft indirect GI bounce filling the room evenly
-    if (r.interior) {
-      ctx.fillStyle = rgba(col, 0.13 * r.curBright);
-      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    }
+    ctx.fillStyle = rgba(col, 0.12 * r.curBright);
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
 
-    // Physically-inspired inverse-square multi-stop radial fixture pools
-    for (const [lx, ly, rad] of r.lights) {
-      const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, rad);
-      g.addColorStop(0.00, rgba(col, 0.62 * r.curBright));
-      g.addColorStop(0.18, rgba(col, 0.36 * r.curBright));
-      g.addColorStop(0.50, rgba(col, 0.14 * r.curBright));
-      g.addColorStop(1.00, rgba(col, 0.00));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(lx, ly, rad, 0, Math.PI * 2);
-      ctx.fill();
+    for (const f of r.fixtures) {
+      if (f.curBright <= 0.004) continue;
+      for (const [lx, ly, rad] of f.pts) {
+        const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, rad);
+        g.addColorStop(0.00, rgba(col, 0.62 * f.curBright));
+        g.addColorStop(0.18, rgba(col, 0.36 * f.curBright));
+        g.addColorStop(0.50, rgba(col, 0.14 * f.curBright));
+        g.addColorStop(1.00, rgba(col, 0.00));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
+      }
     }
     ctx.restore();
   }
 
-  // Soft Ray-Traced Doorway Light Spill (ONLY through open interior portals!)
+  // Open-Doorway GI Light Spill
   for (const p of PORTALS) {
     const src = state.rooms.find(r => r.id === p.from);
     const dst = state.rooms.find(r => r.id === p.to);
@@ -773,42 +734,31 @@ function drawScene(timeSec) {
     const spillLen = 1.65;
 
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(dx0, dy0, dx1 - dx0, dy1 - dy0);
-    ctx.clip();
+    ctx.beginPath(); ctx.rect(dx0, dy0, dx1 - dx0, dy1 - dy0); ctx.clip();
     ctx.globalCompositeOperation = "lighter";
-
     const sg = ctx.createRadialGradient(pmx, pmy, 0.05, pmx + p.nx * 0.55, pmy + p.ny * 0.55, spillLen);
     sg.addColorStop(0, rgba(col, 0.28 * src.curBright));
     sg.addColorStop(0.55, rgba(col, 0.09 * src.curBright));
     sg.addColorStop(1, rgba(col, 0));
     ctx.fillStyle = sg;
     ctx.beginPath();
-    ctx.moveTo(p.x0, p.y0);
-    ctx.lineTo(p.x1, p.y1);
+    ctx.moveTo(p.x0, p.y0); ctx.lineTo(p.x1, p.y1);
     ctx.lineTo(p.x1 + p.nx * spillLen + (p.ny ? 0.55 : 0), p.y1 + p.ny * spillLen + (p.nx ? 0.55 : 0));
     ctx.lineTo(p.x0 + p.nx * spillLen - (p.ny ? 0.55 : 0), p.y0 + p.ny * spillLen - (p.nx ? 0.55 : 0));
-    ctx.closePath();
-    ctx.fill();
+    ctx.closePath(); ctx.fill();
     ctx.restore();
   }
 
-  // =========================================================================
-  // 6. 3D BEVELED ARCHITECTURAL WALL CUT-CAPS & GLASS ACCENTS
-  // =========================================================================
+  // 3D Beveled Architectural Cut-Walls & Window Glazing
   const wallDark = mixRgb([10, 14, 22], [28, 32, 40], dayFac);
   const wallRim  = mixRgb([34, 42, 56], [78, 84, 96], dayFac);
-
-  // Outer solid charcoal wall cap
   ctx.strokeStyle = rgba(wallDark, 1);
-  ctx.lineWidth = 0.22;
-  ctx.lineJoin = "miter";
+  ctx.lineWidth = 0.22; ctx.lineJoin = "miter";
   for (const r of state.rooms) {
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
   }
-  // Subtle crisp top-bevel specular rim on walls (gives raised 2.5m cut-wall impression!)
   ctx.strokeStyle = rgba(wallRim, 0.55);
   ctx.lineWidth = 0.04;
   for (const r of state.rooms) {
@@ -816,60 +766,37 @@ function drawScene(timeSec) {
     const [x0, y0, x1, y1] = r.rect;
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
   }
-
-  // Open interior portal breaks (erase wall line across doorways)
   ctx.strokeStyle = rgba(floorBase, 0.9);
   ctx.lineWidth = 0.24;
   for (const p of PORTALS) {
     ctx.beginPath(); ctx.moveTo(p.x0, p.y0); ctx.lineTo(p.x1, p.y1); ctx.stroke();
   }
-
-  // Crisp glowing window glass lines
   ctx.strokeStyle = rgba(mixRgb([110, 155, 200], [235, 246, 255], dayFac), 0.92);
   ctx.lineWidth = 0.11;
   for (const w of WINDOWS) {
     ctx.beginPath(); ctx.moveTo(w.x0, w.y0); ctx.lineTo(w.x1, w.y1); ctx.stroke();
   }
 
-  // =========================================================================
-  // 7. ON-DEMAND SELECTED ROOM HIGHLIGHT & SINGLE INDICATOR (ONLY WHEN CLICKED)
-  // =========================================================================
+  // Subtle highlight ring ONLY on double-tap selection or brief single-tap feedback pulse!
   for (const r of state.rooms) {
-    if (r.highlight <= 0.01) continue;
+    const vis = Math.max(r.highlight, r.tapFlash * 0.65);
+    if (vis <= 0.01) continue;
     const [x0, y0, x1, y1] = r.rect;
     const col = r.on ? [r.curR, r.curG, r.curB] : [220, 226, 240];
     ctx.save();
-    ctx.strokeStyle = rgba(col, 0.88 * r.highlight);
-    ctx.lineWidth = 0.13;
+    ctx.strokeStyle = rgba(col, 0.85 * vis);
+    ctx.lineWidth = 0.12;
     drawRoundedRect(ctx, x0 + 0.10, y0 + 0.10, x1 - x0 - 0.20, y1 - y0 - 0.20, 0.18);
     ctx.stroke();
-
-    const mx = 0.5 * (x0 + x1), my = 0.5 * (y0 + y1);
-    ctx.fillStyle = rgba([12, 16, 24], 0.80 * r.highlight);
-    ctx.beginPath(); ctx.arc(mx, my, 0.52, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = rgba(col, r.highlight);
-    ctx.beginPath(); ctx.arc(mx, my, 0.22, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-  }
-
-  // Animated rain ripples if Studio City weather is raining
-  if (state.weather.isRaining) {
-    ctx.strokeStyle = "rgba(180, 215, 255, 0.24)";
-    ctx.lineWidth = 0.04;
-    for (let i = 0; i < 10; i++) {
-      const phase = (timeSec * 0.9 + i * 0.37) % 1;
-      const rx = -12 + ((i * 7.3) % 26);
-      const ry = -7 + ((i * 5.1) % 16);
-      ctx.beginPath(); ctx.arc(rx, ry, phase * 0.45, 0, Math.PI * 2); ctx.stroke();
-    }
   }
 
   ctx.restore();
 
-  // Subtle filmic radial vignette around outer edges of screen
-  const vig = ctx.createRadialGradient(view.cx, view.cy, Math.min(view.vw, view.vh) * 0.32, view.cx, view.cy, Math.max(view.vw, view.vh) * 0.78);
+  // Subtle filmic vignette
+  const vig = ctx.createRadialGradient(view.cx, view.cy, Math.min(view.vw, view.vh) * 0.34, view.cx, view.cy, Math.max(view.vw, view.vh) * 0.80);
   vig.addColorStop(0, "rgba(0,0,0,0)");
-  vig.addColorStop(1, "rgba(0,0,0,0.26)");
+  vig.addColorStop(1, "rgba(0,0,0,0.24)");
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, view.vw, view.vh);
 }
@@ -901,14 +828,20 @@ function animate(nowMs) {
 
   const k = Math.min(1, dt * 9.0);
   for (const r of state.rooms) {
-    const tgtB = r.on ? r.brightness : 0;
+    let activeFrac = 0;
+    for (const f of r.fixtures) {
+      const fTgt = f.on ? r.brightness : 0;
+      f.curBright = lerp(f.curBright, fTgt, k);
+      activeFrac += f.curBright;
+    }
+    r.curBright = r.fixtures.length ? activeFrac / r.fixtures.length : 0;
     const tgtRgb = hexToRgb(r.hex);
-    const tgtHi = (state.openSheet === "room" && state.selectedId === r.id) ? 1 : 0;
-    r.curBright = lerp(r.curBright, tgtB, k);
     r.curR = lerp(r.curR, tgtRgb.r, k);
     r.curG = lerp(r.curG, tgtRgb.g, k);
     r.curB = lerp(r.curB, tgtRgb.b, k);
+    const tgtHi = (state.openSheet === "room" && state.selectedId === r.id) ? 1 : 0;
     r.highlight = lerp(r.highlight, tgtHi, k);
+    r.tapFlash = Math.max(0, r.tapFlash - dt * 3.2);
   }
 
   drawScene(nowMs / 1000);
@@ -916,8 +849,18 @@ function animate(nowMs) {
 }
 
 // --------------------------------------------------------------------------
-// Direct Room Tap Hit-Testing & Sheet Wiring
+// Single-Tap (Instant Toggle ON/OFF) vs Double-Tap (Open Room Lights Sheet!)
 // --------------------------------------------------------------------------
+let lastTapTime = 0;
+let lastTapRoomId = null;
+let singleTapTimer = null;
+
+function setRoomAllFixtures(room, on) {
+  room.on = on;
+  if (on && room.brightness < 0.15) room.brightness = 0.85;
+  room.fixtures.forEach(f => { f.on = on; });
+}
+
 canvas.addEventListener("click", (e) => {
   const rect = canvas.getBoundingClientRect();
   const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
@@ -925,15 +868,38 @@ canvas.addEventListener("click", (e) => {
     state.rooms.find(r => r.interior && wx >= r.rect[0] && wx <= r.rect[2] && wy >= r.rect[1] && wy <= r.rect[3]) ||
     state.rooms.find(r => !r.interior && wx >= r.rect[0] && wx <= r.rect[2] && wy >= r.rect[1] && wy <= r.rect[3]);
 
-  if (hit) {
+  if (!hit) {
+    if (state.openSheet) setOpenSheet(null);
+    return;
+  }
+
+  const now = performance.now();
+  if (lastTapRoomId === hit.id && (now - lastTapTime) < 280) {
+    // DOUBLE TAP -> Cancel pending single-tap toggle & open individual lights list!
+    clearTimeout(singleTapTimer);
+    lastTapTime = 0;
+    lastTapRoomId = null;
     state.selectedId = hit.id;
     syncUI();
     setOpenSheet("room");
-  } else if (state.openSheet) {
-    setOpenSheet(null);
+  } else {
+    // Wait 250ms to distinguish single tap from double tap
+    lastTapTime = now;
+    lastTapRoomId = hit.id;
+    clearTimeout(singleTapTimer);
+    singleTapTimer = setTimeout(() => {
+      // SINGLE TAP -> Smoothly toggle room ON/OFF!
+      const turnOn = !hit.fixtures.some(f => f.on);
+      setRoomAllFixtures(hit, turnOn);
+      hit.tapFlash = 1.0;
+      syncUI();
+    }, 250);
   }
 });
 
+// --------------------------------------------------------------------------
+// Popover Sheets & UI Sync
+// --------------------------------------------------------------------------
 function setOpenSheet(which) {
   state.openSheet = which;
   if (which !== "room") state.selectedId = null;
@@ -956,8 +922,8 @@ weatherTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === 
 scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "scenes" ? null : "scenes"));
 
 quickOffBtn.addEventListener("click", () => {
-  const anyOn = state.rooms.some(r => r.on);
-  state.rooms.forEach(r => { r.on = !anyOn; if (r.on && r.brightness < 0.2) r.brightness = 0.85; });
+  const anyOn = state.rooms.some(r => r.fixtures.some(f => f.on));
+  state.rooms.forEach(r => setRoomAllFixtures(r, !anyOn));
   syncUI();
 });
 
@@ -972,31 +938,58 @@ function updateThemeFromSun() {
   else if (state.themeMode === "light") dark = false;
   else dark = elDeg < 1.5;
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-  timeTileIcon.textContent = dark ? "🌙" : "☀️";
 }
 
 function syncTimeDisplays() {
   const { elDeg, azDeg } = computeSun(state.displayHour);
+  const tStr = formatHour(state.displayHour);
   timeSlider.value = state.displayHour;
-  timeClock.textContent = formatHour(state.displayHour, false);
-  timeTileText.textContent = formatHour(state.displayHour, true);
+  heroClock.textContent = tStr;
+  timeClock.textContent = tStr;
+  heroDate.textContent = `${getStudioCityDateLabel()} · Studio City`;
   const phase = elDeg < -4 ? "Night" : (elDeg < 4 ? "Twilight" : (elDeg < 16 ? "Golden Hour" : "Daylight"));
   timePhase.textContent = `${phase} · El ${Math.round(elDeg)}° Az ${Math.round(azDeg)}°`;
   updateThemeFromSun();
 }
 
+function renderFixtureList(room) {
+  fixtureList.innerHTML = "";
+  for (const f of room.fixtures) {
+    const row = document.createElement("div");
+    row.className = "fixture-row";
+    row.innerHTML = `
+      <span class="fixture-name">${f.name}</span>
+      <label class="switch">
+        <input type="checkbox" ${f.on ? "checked" : ""} />
+        <span class="switch-slider"></span>
+      </label>
+    `;
+    const cb = row.querySelector("input");
+    cb.addEventListener("change", () => {
+      f.on = cb.checked;
+      room.on = room.fixtures.some(fx => fx.on);
+      if (room.on && room.brightness < 0.15) room.brightness = 0.85;
+      syncUI();
+    });
+    fixtureList.appendChild(row);
+  }
+}
+
 function syncUI() {
   syncTimeDisplays();
-  const onCount = state.rooms.filter(r => r.on && r.brightness > 0.01).length;
+  const onCount = state.rooms.filter(r => r.fixtures.some(f => f.on) && r.brightness > 0.01).length;
   countTileText.textContent = `${onCount} on`;
 
   const sel = getSelectedRoom();
+  sel.on = sel.fixtures.some(f => f.on);
   const pct = Math.round(sel.brightness * 100);
   inspRoomName.textContent = sel.label;
-  inspStatusText.textContent = sel.on ? `On · ${pct}%` : "Off";
+  const activeFix = sel.fixtures.filter(f => f.on).length;
+  inspStatusText.textContent = sel.on ? `${activeFix}/${sel.fixtures.length} on · ${pct}%` : "All off";
   inspToggle.checked = sel.on;
   inspBrightness.value = pct;
   inspBrightVal.textContent = `${pct}%`;
+  renderFixtureList(sel);
 
   const rgb = hexToRgb(sel.hex);
   const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
@@ -1010,6 +1003,7 @@ function syncUI() {
   roomsList.querySelectorAll(".room-row").forEach(row => {
     const r = state.rooms.find(rm => rm.id === row.dataset.id);
     if (!r) return;
+    r.on = r.fixtures.some(f => f.on);
     const dot = row.querySelector(".row-dot");
     const pctEl = row.querySelector(".row-pct");
     const cb = row.querySelector("input[type='checkbox']");
@@ -1045,8 +1039,7 @@ function buildRoomsList() {
     });
     const cb = row.querySelector("input[type='checkbox']");
     cb.addEventListener("change", () => {
-      r.on = cb.checked;
-      if (r.on && r.brightness < 0.1) r.brightness = 0.85;
+      setRoomAllFixtures(r, cb.checked);
       syncUI();
     });
     roomsList.appendChild(row);
@@ -1054,21 +1047,20 @@ function buildRoomsList() {
 }
 
 inspToggle.addEventListener("change", () => {
-  const sel = getSelectedRoom();
-  sel.on = inspToggle.checked;
-  if (sel.on && sel.brightness < 0.1) sel.brightness = 0.85;
+  setRoomAllFixtures(getSelectedRoom(), inspToggle.checked);
   syncUI();
 });
 inspBrightness.addEventListener("input", () => {
   const sel = getSelectedRoom();
   sel.brightness = Number(inspBrightness.value) / 100;
-  sel.on = sel.brightness > 0.01;
+  if (sel.brightness > 0.01 && !sel.fixtures.some(f => f.on)) setRoomAllFixtures(sel, true);
+  else if (sel.brightness <= 0.01) setRoomAllFixtures(sel, false);
   syncUI();
 });
 function updateColorFromHS() {
   const sel = getSelectedRoom();
   sel.hex = hsvToHex(Number(inspHue.value), Number(inspSat.value), 100);
-  if (!sel.on) { sel.on = true; if (sel.brightness < 0.2) sel.brightness = 0.9; }
+  if (!sel.fixtures.some(f => f.on)) setRoomAllFixtures(sel, true);
   syncUI();
 }
 inspHue.addEventListener("input", updateColorFromHS);
@@ -1079,8 +1071,7 @@ document.getElementById("presetSwatches").addEventListener("click", (e) => {
   if (!btn) return;
   const sel = getSelectedRoom();
   sel.hex = btn.dataset.color.toUpperCase();
-  sel.on = true;
-  if (sel.brightness < 0.2) sel.brightness = 0.9;
+  if (!sel.fixtures.some(f => f.on)) setRoomAllFixtures(sel, true);
   syncUI();
 });
 
@@ -1119,11 +1110,11 @@ document.querySelectorAll(".seg-btn[data-theme-mode]").forEach(btn => {
 });
 
 document.getElementById("allOnBtn").addEventListener("click", () => {
-  state.rooms.forEach(r => { r.on = true; if (r.brightness < 0.2) r.brightness = 0.9; });
+  state.rooms.forEach(r => setRoomAllFixtures(r, true));
   syncUI();
 });
 document.getElementById("allOffBtn").addEventListener("click", () => {
-  state.rooms.forEach(r => { r.on = false; });
+  state.rooms.forEach(r => setRoomAllFixtures(r, false));
   syncUI();
 });
 
@@ -1134,7 +1125,6 @@ const SCENES = {
       Living_Room: [true, 0.85, "#ffc680"], Dining_Room: [true, 0.80, "#ffc278"],
       Kitchen: [true, 0.70, "#ffe4c0"], Foyer: [true, 0.65, "#ffd094"],
       Front_Porch: [true, 0.90, "#ffba66"], Backyard_Patio: [true, 0.95, "#ffb45c"],
-      Backyard_Pool: [true, 0.90, "#2cc8ff"],
     },
   },
   daylight: {
@@ -1143,7 +1133,7 @@ const SCENES = {
   },
   movie: {
     hour: 22.0,
-    lights: { Living_Room: [true, 0.30, "#ff8c42"], Hallway: [true, 0.25, "#ffae66"], Backyard_Pool: [true, 0.75, "#269dff"] },
+    lights: { Living_Room: [true, 0.30, "#ff8c42"], Hallway: [true, 0.25, "#ffae66"] },
   },
   party: {
     hour: 21.5,
@@ -1152,7 +1142,6 @@ const SCENES = {
       Kitchen: [true, 0.95, "#eef7ff"], Breakfast_Nook: [true, 0.85, "#ffd27d"],
       Primary_Bedroom: [true, 0.95, "#786bff"], Bathroom_1: [true, 0.90, "#38f0d8"],
       Bedroom_2: [true, 0.85, "#5ca8ff"], Backyard_Patio: [true, 1.0, "#ff9944"],
-      Backyard_Pool: [true, 1.0, "#1ee0ff"],
     },
   },
 };
@@ -1166,8 +1155,8 @@ document.querySelectorAll(".scene-pill[data-scene]").forEach(btn => {
     state.targetHour = sc.hour;
     state.rooms.forEach(r => {
       const cfg = sc.lights[r.id];
-      if (cfg) { r.on = cfg[0]; r.brightness = cfg[1]; r.hex = cfg[2].toUpperCase(); }
-      else { r.on = false; }
+      if (cfg) { r.brightness = cfg[1]; r.hex = cfg[2].toUpperCase(); setRoomAllFixtures(r, cfg[0]); }
+      else { setRoomAllFixtures(r, false); }
     });
     syncUI();
     setOpenSheet(null);
