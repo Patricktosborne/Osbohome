@@ -74,6 +74,11 @@ html, body {
   cursor: pointer;
 }
 
+#floorplanCanvas.editing {
+  touch-action: none;
+  cursor: crosshair;
+}
+
 /* Borderless Stylish Clock, Date & Live Weather Floating Over the Driveway */
 .driveway-hero {
   position: fixed;
@@ -261,7 +266,8 @@ html, body {
   transition: opacity 0.24s ease;
 }
 .popover-scrim.open { opacity: 1; pointer-events: auto; }
-.popover-scrim.passthrough { pointer-events: none; opacity: 0.25; }
+.popover-scrim.passthrough { pointer-events: none; opacity: 0; }
+.popover-scrim.room-focus { background: transparent; }
 
 /* On-Demand Floating Popover Sheets */
 .floating-sheet {
@@ -318,6 +324,17 @@ html, body {
 
 /* Individual Lights List */
 .fixture-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.wall-switch-badge {
+  font-size: 0.70rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  background: var(--pill-bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
 .fixture-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 7px 10px; border-radius: 14px; background: var(--pill-bg);

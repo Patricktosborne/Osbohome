@@ -8,7 +8,7 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v2";
+const STORAGE_KEY = "osbohome_latest_config_v3";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
 const WORLD_W = WORLD.maxX - WORLD.minX;
@@ -68,7 +68,7 @@ const DEFAULT_ROOM_DEFS = [
     rect: [-6.15, -1.18, 1.50, 3.58],
     fixtures: [
       {
-        id: "cans", name: "Recessed Cans (8)", on: true,
+        id: "cans", name: "Recessed Cans (8)", wallSwitchOnly: true, on: false,
         pts: [
           [-5.3, 2.2, 2.6], [-5.3, 0.0, 2.6],
           [-3.7, 2.2, 2.6], [-3.7, 0.0, 2.6],
@@ -243,9 +243,10 @@ function hydrateRooms(defs) {
       id: f.id || `fx_${Math.random().toString(36).slice(2, 7)}`,
       name: f.name || "Light",
       kind: f.kind || "light",
+      wallSwitchOnly: !!f.wallSwitchOnly,
       pts: f.pts,
-      on: !!f.on,
-      curBright: f.on ? brightness : 0,
+      on: f.wallSwitchOnly ? false : !!f.on,
+      curBright: (!f.wallSwitchOnly && f.on) ? brightness : 0,
     }));
     const anyOn = fixtures.some(f => f.on);
     return {
@@ -271,6 +272,7 @@ const state = {
   selectedId: null,
   openSheet: null,
   editMode: false,
+  placingLight: false,
   playing: false,
   christmasOn: true,
   christmasGlow: 1.0,
@@ -282,11 +284,33 @@ const state = {
   rooms: hydrateRooms(DEFAULT_ROOM_DEFS),
 };
 
-// Smooth 60 FPS Camera State (overview -> smooth zoom into double-tapped room!)
+// Smooth 60 FPS Camera State (overview -> smooth zoom + frosted focus into double-tapped room!)
 const cam = {
   curX: MID_X, curY: MID_Y, curZoom: 1.0, curShiftY: 0,
   tgtX: MID_X, tgtY: MID_Y, tgtZoom: 1.0, tgtShiftY: 0,
+  focusBlur: 0,
+  lastFocusId: null,
 };
+
+// Reusable offscreen scratch canvas & frosted-glass micro-grain pattern
+const frostCanvas = document.createElement("canvas");
+const frostCtx = frostCanvas.getContext("2d");
+let frostPattern = null;
+function getFrostPattern() {
+  if (frostPattern) return frostPattern;
+  const tc = document.createElement("canvas");
+  tc.width = 96; tc.height = 96;
+  const tctx = tc.getContext("2d");
+  const img = tctx.createImageData(96, 96);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 180 + Math.floor(Math.random() * 75);
+    img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v;
+    img.data[i + 3] = Math.floor(Math.random() * 14);
+  }
+  tctx.putImageData(img, 0, 0);
+  frostPattern = ctx.createPattern(tc, "repeat");
+  return frostPattern;
+}
 
 const view = { vw: 1280, vh: 800, rotated: false, baseScale: 32, cx: 0, cy: 0 };
 
@@ -633,10 +657,10 @@ function drawScene() {
   ctx.fillRect(0, 0, view.vw, view.vh);
 
   // =========================================================================
-  // PASS 1: UNIFIED BLURRED EXTERIOR (SUBTLE UNTIL EXTERIOR LIGHTS TURN ON)
+  // PASS 1: FROSTED-GLASS BLURRED EXTERIOR (SUBTLE UNTIL LIGHTS TURN ON)
   // =========================================================================
   ctx.save();
-  ctx.filter = "blur(8px)";
+  ctx.filter = "blur(15px)";
   applyWorldTransform(ctx);
 
   const extMul = lerp(0.82, 0.56, dayFac);
@@ -708,6 +732,19 @@ function drawScene() {
       }
     }
     ctx.restore();
+  }
+  ctx.restore();
+
+  // Subtle frosted-glass veil + micro-grain over everything outside the house footprint
+  ctx.save();
+  ctx.fillStyle = dayFac > 0.35
+    ? `rgba(244, 238, 228, ${0.22 * dayFac})`
+    : `rgba(12, 18, 32, ${0.20 * (1 - dayFac)})`;
+  ctx.fillRect(0, 0, view.vw, view.vh);
+  const fp = getFrostPattern();
+  if (fp) {
+    ctx.fillStyle = fp;
+    ctx.fillRect(0, 0, view.vw, view.vh);
   }
   ctx.restore();
 
@@ -1108,35 +1145,98 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Highlight ring on zoomed room or brief single-tap flash
+  // Single-tap brief flash rings (non-focused rooms)
   for (const r of state.rooms) {
-    const vis = Math.max(r.highlight, r.tapFlash * 0.65);
-    if (vis <= 0.01) continue;
+    if (r.tapFlash <= 0.01) continue;
     const [x0, y0, x1, y1] = r.rect;
     const col = r.on ? [r.curR, r.curG, r.curB] : [220, 226, 240];
     ctx.save();
-    ctx.strokeStyle = rgba(col, 0.85 * vis);
-    ctx.lineWidth = 0.10;
+    ctx.strokeStyle = rgba(col, 0.70 * r.tapFlash);
+    ctx.lineWidth = 0.09;
     drawRoundedRect(ctx, x0 + 0.08, y0 + 0.08, x1 - x0 - 0.16, y1 - y0 - 0.16, 0.16);
     ctx.stroke();
+    ctx.restore();
+  }
 
-    // While in Edit Mode inside this zoomed room, draw subtle fixture pins!
-    if (state.editMode && state.selectedId === r.id) {
-      for (const f of r.fixtures) {
-        for (const [lx, ly] of f.pts) {
-          ctx.fillStyle = "rgba(14, 18, 28, 0.85)";
-          ctx.beginPath(); ctx.arc(lx, ly, 0.22, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = f.on ? rgba(col, 1) : "#8a94a8";
-          ctx.beginPath(); ctx.arc(lx, ly, 0.11, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // =========================================================================
+  // PASS 3: FROSTED GLASS FOCUS MASK OUTSIDE THE FOCUSED ROOM
+  // =========================================================================
+  const focusRoom = state.rooms.find(r => r.id === (state.selectedId || cam.lastFocusId));
+  if (cam.focusBlur > 0.01 && focusRoom) {
+    const fb = cam.focusBlur;
+    const fw = Math.max(1, Math.round(view.vw * 0.5));
+    const fh = Math.max(1, Math.round(view.vh * 0.5));
+    if (frostCanvas.width !== fw || frostCanvas.height !== fh) {
+      frostCanvas.width = fw;
+      frostCanvas.height = fh;
+    }
+    frostCtx.clearRect(0, 0, fw, fh);
+    frostCtx.drawImage(canvas, 0, 0, fw, fh);
+
+    const [fx0, fy0, fx1, fy1] = focusRoom.rect;
+    const c0 = worldToScreen(fx0, fy0);
+    const c1 = worldToScreen(fx1, fy0);
+    const c2 = worldToScreen(fx1, fy1);
+    const c3 = worldToScreen(fx0, fy1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, view.vw, view.vh);
+    ctx.moveTo(c0.x, c0.y);
+    ctx.lineTo(c1.x, c1.y);
+    ctx.lineTo(c2.x, c2.y);
+    ctx.lineTo(c3.x, c3.y);
+    ctx.closePath();
+    ctx.clip("evenodd");
+
+    ctx.filter = `blur(${(13 * fb).toFixed(1)}px)`;
+    ctx.drawImage(frostCanvas, 0, 0, view.vw, view.vh);
+    ctx.filter = "none";
+
+    // Frosted glass tint veil + subtle glass micro-grain outside the focused room
+    ctx.fillStyle = dayFac > 0.35
+      ? `rgba(244, 238, 228, ${0.34 * fb})`
+      : `rgba(8, 13, 24, ${0.42 * fb})`;
+    ctx.fillRect(0, 0, view.vw, view.vh);
+    const fp2 = getFrostPattern();
+    if (fp2) {
+      ctx.globalAlpha = fb;
+      ctx.fillStyle = fp2;
+      ctx.fillRect(0, 0, view.vw, view.vh);
+    }
+    ctx.restore();
+
+    // Crisp glass-bezel border & draggable Edit Mode pins on top of the focused room
+    ctx.save();
+    applyWorldTransform(ctx);
+    const col = focusRoom.on ? [focusRoom.curR, focusRoom.curG, focusRoom.curB] : [225, 232, 246];
+    ctx.strokeStyle = rgba(col, 0.82 * fb);
+    ctx.lineWidth = 0.08;
+    drawRoundedRect(ctx, fx0 + 0.05, fy0 + 0.05, fx1 - fx0 - 0.10, fy1 - fy0 - 0.10, 0.12);
+    ctx.stroke();
+
+    if (state.editMode && state.selectedId === focusRoom.id) {
+      for (let fi = 0; fi < focusRoom.fixtures.length; fi++) {
+        const f = focusRoom.fixtures[fi];
+        for (let pi = 0; pi < f.pts.length; pi++) {
+          const [lx, ly] = f.pts[pi];
+          const isDragging = dragState.active && dragState.fixIdx === fi && dragState.ptIdx === pi;
+          ctx.fillStyle = isDragging ? "rgba(255, 255, 255, 0.32)" : "rgba(14, 18, 28, 0.62)";
+          ctx.beginPath(); ctx.arc(lx, ly, isDragging ? 0.30 : 0.22, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = isDragging ? "#ffffff" : "rgba(255,255,255,0.65)";
+          ctx.lineWidth = 0.035;
+          ctx.stroke();
+          ctx.fillStyle = f.wallSwitchOnly ? "#94a0b8" : (f.on ? rgba(col, 1) : "#a0acc0");
+          ctx.beginPath(); ctx.arc(lx, ly, 0.10, 0, Math.PI * 2); ctx.fill();
         }
       }
     }
     ctx.restore();
   }
 
-  ctx.restore();
-
-  // Gentle vignette (lighter at night so +20% lift stays crisp!)
+  // Gentle vignette
   const vig = ctx.createRadialGradient(view.cx, view.cy, Math.min(view.vw, view.vh) * 0.36, view.cx, view.cy, Math.max(view.vw, view.vh) * 0.84);
   vig.addColorStop(0, "rgba(0,0,0,0)");
   vig.addColorStop(1, `rgba(0,0,0,${0.14 + 0.08 * dayFac})`);
@@ -1153,12 +1253,15 @@ function animate(nowMs) {
   const dt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
   lastFrameMs = nowMs;
 
-  // Smooth camera zoom & pan easing!
+  // Smooth camera zoom, pan & frosted-glass focus easing!
   const ck = Math.min(1, dt * 7.5);
   cam.curX = lerp(cam.curX, cam.tgtX, ck);
   cam.curY = lerp(cam.curY, cam.tgtY, ck);
   cam.curZoom = lerp(cam.curZoom, cam.tgtZoom, ck);
   cam.curShiftY = lerp(cam.curShiftY, cam.tgtShiftY, ck);
+  const tgtFocus = (state.openSheet === "room" && state.selectedId) ? 1 : 0;
+  if (state.selectedId) cam.lastFocusId = state.selectedId;
+  cam.focusBlur = lerp(cam.focusBlur, tgtFocus, Math.min(1, dt * 8.5));
 
   if (state.playing) {
     state.targetHour = (state.targetHour + dt * 1.45) % 24;
@@ -1207,27 +1310,105 @@ let lastTapRoomId = null;
 let singleTapTimer = null;
 
 function setRoomAllFixtures(room, on) {
-  room.on = on;
+  const controllable = room.fixtures.filter(f => !f.wallSwitchOnly);
   if (on && room.brightness < 0.15) room.brightness = 0.85;
-  room.fixtures.forEach(f => { f.on = on; });
+  controllable.forEach(f => { f.on = on; });
+  room.on = room.fixtures.some(f => f.on);
 }
 
 function addFixtureToRoom(room, wx, wy) {
+  const [x0, y0, x1, y1] = room.rect;
+  const cx = clamp(wx, x0 + 0.18, x1 - 0.18);
+  const cy = clamp(wy, y0 + 0.18, y1 - 0.18);
   const n = room.fixtures.length + 1;
   const newFix = {
     id: `custom_${Date.now().toString(36)}`,
     name: `Light ${n}`,
-    pts: [[Number(wx.toFixed(2)), Number(wy.toFixed(2)), 2.8]],
+    kind: "light",
+    wallSwitchOnly: false,
+    pts: [[Number(cx.toFixed(2)), Number(cy.toFixed(2)), 2.8]],
     on: true,
     curBright: 0,
   };
   room.fixtures.push(newFix);
   room.on = true;
   if (room.brightness < 0.15) room.brightness = 0.85;
+  state.placingLight = false;
+  updateEditPrompt();
   syncUI();
 }
 
+// Drag-to-move existing lights in Edit Mode (supports touch & mouse!)
+const dragState = { active: false, fixIdx: -1, ptIdx: -1, moved: false };
+let suppressNextClick = false;
+
+function updateEditPrompt() {
+  if (!state.editMode) return;
+  addLightBtn.classList.toggle("active", state.placingLight);
+  editToast.textContent = state.placingLight
+    ? "Tap anywhere in room to place new light"
+    : "Drag any light to move · Tap room to place new light";
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (!(state.openSheet === "room" && state.editMode && state.selectedId)) return;
+  const sel = getSelectedRoom();
+  const rect = canvas.getBoundingClientRect();
+  const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+  const [x0, y0, x1, y1] = sel.rect;
+  if (wx < x0 || wx > x1 || wy < y0 || wy > y1) return;
+
+  // If explicitly placing a new light, let click place it directly
+  if (state.placingLight) return;
+
+  // Check if user grabbed an existing light pin to drag & reposition
+  let bestDist = 0.48;
+  let bestFi = -1, bestPi = -1;
+  for (let fi = 0; fi < sel.fixtures.length; fi++) {
+    const f = sel.fixtures[fi];
+    for (let pi = 0; pi < f.pts.length; pi++) {
+      const [lx, ly] = f.pts[pi];
+      const d = Math.hypot(wx - lx, wy - ly);
+      if (d < bestDist) {
+        bestDist = d; bestFi = fi; bestPi = pi;
+      }
+    }
+  }
+  if (bestFi !== -1) {
+    dragState.active = true;
+    dragState.fixIdx = bestFi;
+    dragState.ptIdx = bestPi;
+    dragState.moved = false;
+    canvas.setPointerCapture(e.pointerId);
+  }
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (!dragState.active) return;
+  const sel = getSelectedRoom();
+  const f = sel.fixtures[dragState.fixIdx];
+  if (!f || !f.pts[dragState.ptIdx]) return;
+  const rect = canvas.getBoundingClientRect();
+  const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+  const [x0, y0, x1, y1] = sel.rect;
+  const nx = Number(clamp(wx, x0 + 0.16, x1 - 0.16).toFixed(2));
+  const ny = Number(clamp(wy, y0 + 0.16, y1 - 0.16).toFixed(2));
+  f.pts[dragState.ptIdx][0] = nx;
+  f.pts[dragState.ptIdx][1] = ny;
+  dragState.moved = true;
+});
+
+canvas.addEventListener("pointerup", (e) => {
+  if (!dragState.active) return;
+  if (dragState.moved) suppressNextClick = true;
+  dragState.active = false;
+  dragState.fixIdx = -1;
+  dragState.ptIdx = -1;
+  try { canvas.releasePointerCapture(e.pointerId); } catch {}
+});
+
 canvas.addEventListener("click", (e) => {
+  if (suppressNextClick) { suppressNextClick = false; return; }
   const rect = canvas.getBoundingClientRect();
   const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
 
@@ -1288,7 +1469,9 @@ function buildConfigPayload() {
     payload[r.id] = {
       brightness: Number(r.brightness.toFixed(2)),
       hex: r.hex,
-      fixtures: r.fixtures.map(f => ({ id: f.id, name: f.name, kind: f.kind || "light", pts: f.pts, on: f.on })),
+      fixtures: r.fixtures.map(f => ({
+        id: f.id, name: f.name, kind: f.kind || "light", wallSwitchOnly: !!f.wallSwitchOnly, pts: f.pts, on: f.on,
+      })),
     };
   }
   return payload;
@@ -1338,11 +1521,14 @@ async function tryLoadRepoConfig() {
 // --------------------------------------------------------------------------
 function setEditMode(enabled) {
   state.editMode = enabled;
+  state.placingLight = false;
   editModeBtn.classList.toggle("active", enabled);
   editModeBtn.textContent = enabled ? "✓ Done" : "✎ Edit";
   editToolbar.classList.toggle("open", enabled);
   editToast.classList.toggle("show", enabled && state.openSheet === "room");
   popoverScrim.classList.toggle("passthrough", enabled && state.openSheet === "room");
+  canvas.classList.toggle("editing", enabled && state.openSheet === "room");
+  updateEditPrompt();
   if (state.selectedId) renderFixtureList(getSelectedRoom());
 }
 
@@ -1358,6 +1544,7 @@ function setOpenSheet(which) {
   weatherSheet.classList.toggle("open", which === "weather");
   scenesSheet.classList.toggle("open", which === "scenes");
   popoverScrim.classList.toggle("open", which !== null);
+  popoverScrim.classList.toggle("room-focus", which === "room");
 
   weatherTileBtn.classList.toggle("active", which === "weather");
   scenesTileBtn.classList.toggle("active", which === "scenes");
@@ -1372,11 +1559,8 @@ scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "
 
 editModeBtn.addEventListener("click", () => setEditMode(!state.editMode));
 addLightBtn.addEventListener("click", () => {
-  const sel = getSelectedRoom();
-  const [x0, y0, x1, y1] = sel.rect;
-  const rx = lerp(x0 + 0.5, x1 - 0.5, 0.35 + Math.random() * 0.3);
-  const ry = lerp(y0 + 0.5, y1 - 0.5, 0.35 + Math.random() * 0.3);
-  addFixtureToRoom(sel, rx, ry);
+  state.placingLight = !state.placingLight;
+  updateEditPrompt();
 });
 saveLatestBtn.addEventListener("click", saveLatestConfig);
 exportJsonBtn.addEventListener("click", exportConfigJson);
@@ -1421,26 +1605,33 @@ function renderFixtureList(room) {
     if (state.editMode) {
       row.innerHTML = `
         <input class="fixture-input" type="text" value="${f.name.replace(/"/g, "&quot;")}" aria-label="Light name" />
-        <label class="switch">
-          <input type="checkbox" ${f.on ? "checked" : ""} />
-          <span class="switch-slider"></span>
-        </label>
+        ${f.wallSwitchOnly
+          ? `<span class="wall-switch-badge">Wall Switch</span>`
+          : `<label class="switch"><input type="checkbox" ${f.on ? "checked" : ""} /><span class="switch-slider"></span></label>`
+        }
         <button class="del-btn" title="Remove light" aria-label="Remove light">✕</button>
       `;
       const inp = row.querySelector(".fixture-input");
       inp.addEventListener("input", () => { f.name = inp.value; });
       const cb = row.querySelector("input[type='checkbox']");
-      cb.addEventListener("change", () => {
-        f.on = cb.checked;
-        room.on = room.fixtures.some(fx => fx.on);
-        syncUI();
-      });
+      if (cb) {
+        cb.addEventListener("change", () => {
+          f.on = cb.checked;
+          room.on = room.fixtures.some(fx => fx.on);
+          syncUI();
+        });
+      }
       const del = row.querySelector(".del-btn");
       del.addEventListener("click", () => {
         room.fixtures.splice(i, 1);
         room.on = room.fixtures.some(fx => fx.on);
         syncUI();
       });
+    } else if (f.wallSwitchOnly) {
+      row.innerHTML = `
+        <span class="fixture-name">${f.name}</span>
+        <span class="wall-switch-badge">Wall Switch</span>
+      `;
     } else {
       row.innerHTML = `
         <span class="fixture-name">${f.name}</span>
