@@ -391,9 +391,11 @@ const cam = {
   lastFocusId: null,
 };
 
-// Reusable offscreen scratch canvas & frosted-glass micro-grain pattern
+// Reusable offscreen scratch canvases for iOS-Safari-proof 2-pass frosted blur + micro-grain
 const frostCanvas = document.createElement("canvas");
 const frostCtx = frostCanvas.getContext("2d");
+const frostCanvas2 = document.createElement("canvas");
+const frostCtx2 = frostCanvas2.getContext("2d");
 let frostPattern = null;
 function getFrostPattern() {
   if (frostPattern) return frostPattern;
@@ -705,22 +707,22 @@ function zoomToRoom(room) {
   const rh = y1 - y0;
   const effW = view.rotated ? rh : rw;
   const effH = view.rotated ? rw : rh;
-  // Center focused room exactly in the vertical corridor between top squircles & bottom room menu!
-  const topClear = 76;
-  const estSheetH = (roomSheet && roomSheet.classList.contains("color-open"))
-    ? Math.min(view.vh * 0.44, 365)
-    : Math.min(view.vh * 0.34, 275);
-  const measuredH = (roomSheet && roomSheet.offsetHeight > 80) ? roomSheet.offsetHeight : estSheetH;
-  const botLimit = Math.max(topClear + 140, view.vh - measuredH - 22);
+  // Center focused room DEAD-CENTER in the live vertical corridor between top squircles & bottom room menu!
+  const topDock = document.querySelector(".dock-tr");
+  const topClear = topDock ? Math.ceil(topDock.getBoundingClientRect().bottom) + 14 : 90;
+  const measuredH = (roomSheet && roomSheet.offsetHeight > 80)
+    ? roomSheet.offsetHeight
+    : (roomSheet && roomSheet.classList.contains("color-open") ? Math.min(view.vh * 0.44, 365) : Math.min(view.vh * 0.34, 275));
+  const botLimit = Math.max(topClear + 140, view.vh - measuredH - 24);
   const corridorH = botLimit - topClear;
   const corridorMidY = topClear + corridorH * 0.5;
 
-  const availW = view.vw * 0.82;
-  const availH = corridorH * 0.80;
+  const availW = view.vw * 0.80;
+  const availH = corridorH * 0.78;
   const targetScale = Math.min(availW / effW, availH / effH);
   cam.tgtX = 0.5 * (x0 + x1);
   cam.tgtY = 0.5 * (y0 + y1);
-  cam.tgtZoom = clamp(targetScale / view.baseScale, 1.45, 3.2);
+  cam.tgtZoom = clamp(targetScale / view.baseScale, 1.35, 3.2);
   cam.tgtShiftY = corridorMidY - view.cy;
   drivewayHero.classList.add("hidden-zoom");
 }
@@ -1427,19 +1429,33 @@ function drawScene() {
   ctx.restore();
 
   // =========================================================================
-  // PASS 3: FROSTED GLASS FOCUS MASK OUTSIDE THE FOCUSED ROOM
+  // PASS 3: DARKENED FROSTED GLASS FOCUS MASK OUTSIDE THE FOCUSED ROOM
+  // Uses 2-pass downsample blur so it works identically on iOS Safari & Desktop!
   // =========================================================================
   const focusRoom = state.rooms.find(r => r.id === (state.selectedId || cam.lastFocusId));
   if (cam.focusBlur > 0.01 && focusRoom) {
     const fb = cam.focusBlur;
-    const fw = Math.max(1, Math.round(view.vw * 0.5));
-    const fh = Math.max(1, Math.round(view.vh * 0.5));
-    if (frostCanvas.width !== fw || frostCanvas.height !== fh) {
-      frostCanvas.width = fw;
-      frostCanvas.height = fh;
+    // Pass A: downsample to 1/4, Pass B: downsample to ~1/12 for smooth Safari-proof Gaussian blur
+    const w1 = Math.max(24, Math.round(view.vw * 0.25));
+    const h1 = Math.max(24, Math.round(view.vh * 0.25));
+    const blurScale = lerp(0.25, 0.075, fb);
+    const w2 = Math.max(16, Math.round(view.vw * blurScale));
+    const h2 = Math.max(16, Math.round(view.vh * blurScale));
+    if (frostCanvas.width !== w1 || frostCanvas.height !== h1) {
+      frostCanvas.width = w1; frostCanvas.height = h1;
     }
-    frostCtx.clearRect(0, 0, fw, fh);
-    frostCtx.drawImage(canvas, 0, 0, fw, fh);
+    if (frostCanvas2.width !== w2 || frostCanvas2.height !== h2) {
+      frostCanvas2.width = w2; frostCanvas2.height = h2;
+    }
+    frostCtx.imageSmoothingEnabled = true;
+    frostCtx.imageSmoothingQuality = "high";
+    frostCtx.clearRect(0, 0, w1, h1);
+    frostCtx.drawImage(canvas, 0, 0, w1, h1);
+
+    frostCtx2.imageSmoothingEnabled = true;
+    frostCtx2.imageSmoothingQuality = "high";
+    frostCtx2.clearRect(0, 0, w2, h2);
+    frostCtx2.drawImage(frostCanvas, 0, 0, w2, h2);
 
     const [fx0, fy0, fx1, fy1] = focusRoom.rect;
     const c0 = worldToScreen(fx0, fy0);
@@ -1457,14 +1473,16 @@ function drawScene() {
     ctx.closePath();
     ctx.clip("evenodd");
 
-    ctx.filter = `blur(${(18 * fb).toFixed(1)}px)`;
-    ctx.drawImage(frostCanvas, 0, 0, view.vw, view.vh);
-    ctx.filter = "none";
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.globalAlpha = fb;
+    ctx.drawImage(frostCanvas2, 0, 0, view.vw, view.vh);
+    ctx.globalAlpha = 1;
 
-    // Deeper darkened frosted-glass veil + subtle grain outside the focused room
+    // Deep darkened frosted-glass veil outside the focused room (both day & night!)
     ctx.fillStyle = dayFac > 0.35
-      ? `rgba(18, 16, 14, ${0.56 * fb})`
-      : `rgba(4, 7, 14, ${0.70 * fb})`;
+      ? `rgba(10, 10, 14, ${0.72 * fb})`
+      : `rgba(3, 5, 11, ${0.82 * fb})`;
     ctx.fillRect(0, 0, view.vw, view.vh);
     const fp2 = getFrostPattern();
     if (fp2) {
