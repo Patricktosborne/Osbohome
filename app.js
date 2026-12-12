@@ -633,16 +633,17 @@ function drawScene() {
   ctx.fillRect(0, 0, view.vw, view.vh);
 
   // =========================================================================
-  // PASS 1: SIMPLE BLURRED EXTERIOR (NEAR BLACK AT NIGHT, WARM IN DAY)
+  // PASS 1: UNIFIED BLURRED EXTERIOR (SUBTLE UNTIL EXTERIOR LIGHTS TURN ON)
   // =========================================================================
   ctx.save();
   ctx.filter = "blur(8px)";
   applyWorldTransform(ctx);
 
   const extMul = lerp(0.82, 0.56, dayFac);
-  const yardLawn = mixRgb([5, 8, 14], [136, 130, 108], dayFac).map(v => v * extMul);
-  const concrete = mixRgb([8, 11, 18], [192, 180, 158], dayFac).map(v => v * extMul);
-  const woodDeck = mixRgb([7, 9, 15], [146, 124, 98], dayFac).map(v => v * extMul);
+  // Nearly unified yard, driveway & deck tones when unlit
+  const yardLawn = mixRgb([5, 8, 14], [144, 136, 122], dayFac).map(v => v * extMul);
+  const concrete = mixRgb([6, 9, 15], [150, 142, 128], dayFac).map(v => v * extMul);
+  const woodDeck = mixRgb([6, 8, 14], [147, 138, 123], dayFac).map(v => v * extMul);
 
   ctx.fillStyle = rgba(yardLawn, 1);
   ctx.fillRect(-18, -12, 36, 26);
@@ -656,7 +657,7 @@ function drawScene() {
 
   if (sunVisible && sunStrength > 0.02) {
     ctx.save();
-    ctx.fillStyle = `rgba(12, 10, 8, ${0.38 * sunStrength})`;
+    ctx.fillStyle = `rgba(12, 10, 8, ${0.34 * sunStrength})`;
     ctx.translate(rayX * shadowLen * 0.46, rayY * shadowLen * 0.46);
     ctx.fillRect(-11.9, 3.05, 15.4, 4.45);
     ctx.fillRect(-8.10, -7.05, 11.6, 10.63);
@@ -664,25 +665,46 @@ function drawScene() {
     ctx.restore();
   }
 
-  const extDayAtten = 1 - 0.35 * dayFac;
+  // Exterior lighting reveals & illuminates porch/driveway and back deck when ON
+  const extDayAtten = 1 - 0.28 * dayFac;
   for (const r of state.rooms) {
     if (r.interior || r.curBright <= 0.004) continue;
-    const col = [r.curR * 0.92, r.curG * 0.92, r.curB * 0.92];
+    const col = [r.curR * 0.96, r.curG * 0.96, r.curB * 0.96];
     let ptWeight = 0;
     for (const f of r.fixtures) if (f.curBright > 0.004) ptWeight += f.curBright * f.pts.length;
-    const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.38);
+    const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.34);
+
     ctx.save();
     ctx.globalCompositeOperation = "screen";
+
+    // Reveal the architectural porch/driveway or backyard deck slab under the lights!
+    if (r.id === "Front_Porch") {
+      ctx.fillStyle = rgba(col, 0.22 * r.curBright * extDayAtten);
+      ctx.fillRect(-8.30, -1.32, 2.15, 2.40);
+      const dg = ctx.createRadialGradient(-7.15, -1.35, 0.2, -7.8, -2.8, 4.8);
+      dg.addColorStop(0, rgba(col, 0.26 * r.curBright * extDayAtten));
+      dg.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = dg;
+      ctx.fillRect(-13.5, -7.15, 7.35, 5.75);
+    } else if (r.id === "Backyard_Patio") {
+      ctx.fillStyle = rgba(col, 0.20 * r.curBright * extDayAtten);
+      ctx.fillRect(1.50, -1.20, 2.04, 4.78);
+      ctx.fillStyle = rgba(col, 0.24 * r.curBright * extDayAtten);
+      ctx.fillRect(3.54, -0.36, 3.65, 7.80);
+    }
+
     for (const f of r.fixtures) {
       if (f.curBright <= 0.004) continue;
       const gain = f.curBright * densityScale * extDayAtten;
       for (const [lx, ly, rad] of f.pts) {
-        const g = ctx.createRadialGradient(lx, ly, 0.05, lx, ly, rad);
-        g.addColorStop(0.00, rgba(col, 0.68 * gain));
-        g.addColorStop(0.42, rgba(col, 0.30 * gain));
+        const effRad = rad * 0.78;
+        const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, effRad);
+        g.addColorStop(0.00, rgba(col, 0.90 * gain));
+        g.addColorStop(0.36, rgba(col, 0.44 * gain));
+        g.addColorStop(0.72, rgba(col, 0.14 * gain));
         g.addColorStop(1.00, rgba(col, 0));
         ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
       }
     }
     ctx.restore();
@@ -828,7 +850,7 @@ function drawScene() {
 
     // Soft room-wide GI bounce from regular lights
     if (roomLampBright > 0.004) {
-      ctx.fillStyle = rgba(col, 0.32 * roomLampBright * dayAtten);
+      ctx.fillStyle = rgba(col, 0.24 * roomLampBright * dayAtten);
       ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     }
 
@@ -845,9 +867,9 @@ function drawScene() {
 
         // Directional cone cast northward toward sofa & rug
         const cg = ctx.createRadialGradient(tx, ty + 0.15, 0.08, tx, ty + 1.15, trad);
-        cg.addColorStop(0.00, rgba(tvCol, 0.78 * tvGain));
-        cg.addColorStop(0.32, rgba(tvCol, 0.42 * tvGain));
-        cg.addColorStop(0.72, rgba(tvCol, 0.14 * tvGain));
+        cg.addColorStop(0.00, rgba(tvCol, 0.84 * tvGain));
+        cg.addColorStop(0.32, rgba(tvCol, 0.46 * tvGain));
+        cg.addColorStop(0.72, rgba(tvCol, 0.15 * tvGain));
         cg.addColorStop(1.00, rgba(tvCol, 0.00));
         ctx.fillStyle = cg;
         ctx.beginPath();
@@ -870,17 +892,44 @@ function drawScene() {
       }
 
       const gain = f.curBright * densityScale * dayAtten;
+      const pureCol = [r.curR, r.curG, r.curB];
       for (const [lx, ly, rad] of f.pts) {
-        const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, rad);
-        g.addColorStop(0.00, rgba(col, 0.84 * gain));
-        g.addColorStop(0.26, rgba(col, 0.50 * gain));
-        g.addColorStop(0.58, rgba(col, 0.18 * gain));
+        const effRad = rad * 0.68;
+        const g = ctx.createRadialGradient(lx, ly, 0.03, lx, ly, effRad);
+        g.addColorStop(0.00, rgba(col, 0.94 * gain));
+        g.addColorStop(0.28, rgba(col, 0.56 * gain));
+        g.addColorStop(0.62, rgba(col, 0.16 * gain));
         g.addColorStop(1.00, rgba(col, 0.00));
         ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
       }
+      // Small borderless colored circle right at each active light source
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = rgba(pureCol, 0.96 * Math.min(1, f.curBright * 1.4));
+      for (const [lx, ly] of f.pts) {
+        ctx.beginPath();
+        ctx.arc(lx, ly, 0.085, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.restore();
+  }
+
+  // Small borderless colored source circles for active exterior lights (crisp & unblurred)
+  for (const r of state.rooms) {
+    if (r.interior || r.curBright <= 0.004) continue;
+    const pureCol = [r.curR, r.curG, r.curB];
+    for (const f of r.fixtures) {
+      if (f.curBright <= 0.004) continue;
+      ctx.fillStyle = rgba(pureCol, 0.96 * Math.min(1, f.curBright * 1.4));
+      for (const [lx, ly] of f.pts) {
+        ctx.beginPath();
+        ctx.arc(lx, ly, 0.095, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   // Open-Doorway GI Light Spill (screen + attenuated when destination is already lit)
