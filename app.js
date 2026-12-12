@@ -8,7 +8,7 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v5";
+const STORAGE_KEY = "osbohome_latest_config_v6";
 const PRESETS_KEY = "osbohome_saved_presets_v1";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
@@ -79,6 +79,8 @@ const DEFAULT_ROOM_DEFS = [
       },
       { id: "tripod", name: "Tripod Floor Lamp", pts: [[-5.4, -0.7, 2.7]], on: true },
       { id: "tv", name: "Living Room TV", kind: "tv", pts: [[-2.38, -0.98, 3.8]], on: true },
+      { id: "mantle_fairy", name: "Mantle Fairy Plug", kind: "fairy", strand: [-3.20, -0.94, -1.55, -0.94, 9, -2.38, -0.55], pts: [[-2.38, -0.94, 2.2]], hex: "#ffd484", brightness: 0.90, on: true },
+      { id: "piano_fairy",  name: "Piano Fairy Plug",  kind: "fairy", strand: [-0.14,  3.02,  1.18,  3.02, 8,  0.52,  2.65], pts: [[ 0.52,  3.02, 2.1]], hex: "#ffd484", brightness: 0.90, on: true },
     ],
     brightness: 0.90, hex: "#ffd8a8",
   },
@@ -95,6 +97,7 @@ const DEFAULT_ROOM_DEFS = [
     rect: [-0.05, -5.80, 3.50, -1.18],
     fixtures: [
       { id: "pendant", name: "Drum Pendant", pts: [[1.7, -3.5, 4.0]], on: true },
+      { id: "dining_fairy", name: "Window Fairy Plug", kind: "fairy", strand: [0.68, -5.72, 2.62, -5.72, 10, 1.65, -5.20], pts: [[1.65, -5.72, 2.3]], hex: "#ffd484", brightness: 0.90, on: true },
     ],
     brightness: 0.85, hex: "#ffd49e",
   },
@@ -256,6 +259,7 @@ function hydrateRooms(defs) {
         id: f.id || `fx_${Math.random().toString(36).slice(2, 7)}`,
         name: f.name || "Light",
         kind: f.kind || "light",
+        strand: f.strand || null,
         wallSwitchOnly: !!f.wallSwitchOnly,
         pts: f.pts,
         hex: fHex,
@@ -701,14 +705,23 @@ function zoomToRoom(room) {
   const rh = y1 - y0;
   const effW = view.rotated ? rh : rw;
   const effH = view.rotated ? rw : rh;
-  // Fit room cleanly in upper ~48% of screen so compact Room Sheet never covers it!
-  const availW = view.vw * 0.80;
-  const availH = view.vh * 0.44;
+  // Center focused room exactly in the vertical corridor between top squircles & bottom room menu!
+  const topClear = 76;
+  const estSheetH = (roomSheet && roomSheet.classList.contains("color-open"))
+    ? Math.min(view.vh * 0.44, 365)
+    : Math.min(view.vh * 0.34, 275);
+  const measuredH = (roomSheet && roomSheet.offsetHeight > 80) ? roomSheet.offsetHeight : estSheetH;
+  const botLimit = Math.max(topClear + 140, view.vh - measuredH - 22);
+  const corridorH = botLimit - topClear;
+  const corridorMidY = topClear + corridorH * 0.5;
+
+  const availW = view.vw * 0.82;
+  const availH = corridorH * 0.80;
   const targetScale = Math.min(availW / effW, availH / effH);
   cam.tgtX = 0.5 * (x0 + x1);
   cam.tgtY = 0.5 * (y0 + y1);
-  cam.tgtZoom = clamp(targetScale / view.baseScale, 1.55, 3.2);
-  cam.tgtShiftY = -view.vh * 0.24; // Lift zoomed room well above the compact sheet!
+  cam.tgtZoom = clamp(targetScale / view.baseScale, 1.45, 3.2);
+  cam.tgtShiftY = corridorMidY - view.cy;
   drivewayHero.classList.add("hidden-zoom");
 }
 
@@ -1061,7 +1074,7 @@ function drawScene() {
     let lampSum = 0;
     let lampCount = 0;
     for (const f of r.fixtures) {
-      if (f.kind === "tv") continue;
+      if (f.kind === "tv" || f.kind === "fairy") continue;
       lampCount++;
       if (f.curBright > 0.004) {
         lampWeight += f.curBright * f.pts.length;
@@ -1115,6 +1128,43 @@ function drawScene() {
         ctx.moveTo(tx - 0.64, ty - 0.04);
         ctx.lineTo(tx + 0.64, ty - 0.04);
         ctx.stroke();
+        continue;
+      }
+
+      if (f.kind === "fairy" && f.strand) {
+        // Independently controlled fairy-light smart plug strand + warm room glow!
+        const [sx0, sy0, sx1, sy1, count, gx, gy] = f.strand;
+        const fCol = [f.curR * 0.96, f.curG * 0.96, f.curB * 0.96];
+        const fgain = f.curBright * dayAtten;
+
+        // Gentle warm ambient lift inside the room from the fairy plug
+        ctx.fillStyle = rgba(fCol, 0.09 * fgain);
+        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+
+        // Warm radial glow radiating into the room from the fairy strand
+        const glowR = (f.pts[0] && f.pts[0][2]) ? f.pts[0][2] : 2.2;
+        const fglow = ctx.createRadialGradient(gx, gy, 0.08, gx, gy, glowR);
+        fglow.addColorStop(0.00, rgba(fCol, 0.52 * fgain));
+        fglow.addColorStop(0.45, rgba(fCol, 0.22 * fgain));
+        fglow.addColorStop(1.00, rgba(fCol, 0));
+        ctx.fillStyle = fglow;
+        ctx.beginPath(); ctx.arc(gx, gy, glowR, 0, Math.PI * 2); ctx.fill();
+
+        // Delicate twinkling fairy bulbs along the strand
+        for (let i = 0; i < count; i++) {
+          const t = count > 1 ? i / (count - 1) : 0.5;
+          const bx = lerp(sx0, sx1, t);
+          const by = lerp(sy0, sy1, t) + Math.sin(t * Math.PI * 3) * 0.04;
+          const tw = 0.65 + 0.35 * Math.sin(nowSec * 4.0 + i * 1.37 + sx0);
+          const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.22);
+          bg.addColorStop(0, rgba(fCol, 0.90 * tw * f.curBright));
+          bg.addColorStop(1, rgba(fCol, 0));
+          ctx.fillStyle = bg;
+          ctx.beginPath(); ctx.arc(bx, by, 0.22, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = rgba([255, 248, 224], 0.96 * tw * f.curBright);
+          ctx.beginPath(); ctx.arc(bx, by, 0.036, 0, Math.PI * 2); ctx.fill();
+        }
         continue;
       }
 
@@ -1226,7 +1276,7 @@ function drawScene() {
       [226, 98, 255],  // Berry Magenta
     ];
 
-    // 1. Living Room Christmas Tree + Mantle & Piano Fairy Lights
+    // 1. Living Room Christmas Tree to the left of the fireplace (-0.78, -0.58)
     const tx = -0.78, ty = -0.58;
     const lr = state.rooms.find(r => r.id === "Living_Room");
     ctx.save();
@@ -1234,10 +1284,10 @@ function drawScene() {
       const [lx0, ly0, lx1, ly1] = lr.rect;
       ctx.beginPath(); ctx.rect(lx0, ly0, lx1 - lx0, ly1 - ly0); ctx.clip();
 
-      // Gentle warm holiday ambient bounce across the Living Room (tree + mantle + piano fairy lights)
+      // Gentle warm holiday bounce from the Christmas tree
       ctx.save();
       ctx.globalCompositeOperation = "screen";
-      ctx.fillStyle = rgba([255, 194, 118], 0.14 * cg * dayAtten);
+      ctx.fillStyle = rgba([255, 194, 118], 0.11 * cg * dayAtten);
       ctx.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0);
 
       // Cozy warm glow radiating from the Christmas tree
@@ -1247,79 +1297,6 @@ function drawScene() {
       treeGlow.addColorStop(1.00, rgba([255, 130, 72], 0));
       ctx.fillStyle = treeGlow;
       ctx.beginPath(); ctx.arc(tx, ty, 2.75, 0, Math.PI * 2); ctx.fill();
-
-      // Warm glow radiating from the Fireplace Mantle fairy lights (-2.38, -0.94)
-      const mantleGlow = ctx.createRadialGradient(-2.38, -0.88, 0.08, -2.38, -0.55, 2.25);
-      mantleGlow.addColorStop(0.00, rgba([255, 212, 132], 0.48 * cg * dayAtten));
-      mantleGlow.addColorStop(0.45, rgba([255, 184, 102], 0.20 * cg * dayAtten));
-      mantleGlow.addColorStop(1.00, rgba([255, 160, 82], 0));
-      ctx.fillStyle = mantleGlow;
-      ctx.beginPath(); ctx.arc(-2.38, -0.55, 2.25, 0, Math.PI * 2); ctx.fill();
-
-      // Warm glow radiating from the Upright Piano fairy lights (0.52, 3.02)
-      const pianoGlow = ctx.createRadialGradient(0.52, 2.98, 0.08, 0.52, 2.65, 2.15);
-      pianoGlow.addColorStop(0.00, rgba([255, 212, 132], 0.46 * cg * dayAtten));
-      pianoGlow.addColorStop(0.45, rgba([255, 184, 102], 0.19 * cg * dayAtten));
-      pianoGlow.addColorStop(1.00, rgba([255, 160, 82], 0));
-      ctx.fillStyle = pianoGlow;
-      ctx.beginPath(); ctx.arc(0.52, 2.65, 2.15, 0, Math.PI * 2); ctx.fill();
-
-      // Delicate twinkling warm-gold fairy light bulbs on Fireplace Mantle & Piano
-      const drawFairyStrand = (x0, y0, x1, y1, count, phaseOff) => {
-        for (let i = 0; i < count; i++) {
-          const t = count > 1 ? i / (count - 1) : 0.5;
-          const fx = lerp(x0, x1, t);
-          const fy = lerp(y0, y1, t) + Math.sin(t * Math.PI * 3) * 0.04;
-          const tw = 0.65 + 0.35 * Math.sin(nowSec * 4.1 + i * 1.43 + phaseOff);
-          const fg = ctx.createRadialGradient(fx, fy, 0.01, fx, fy, 0.22);
-          fg.addColorStop(0, rgba([255, 224, 142], 0.88 * tw * cg));
-          fg.addColorStop(1, rgba([255, 190, 96], 0));
-          ctx.fillStyle = fg;
-          ctx.beginPath(); ctx.arc(fx, fy, 0.22, 0, Math.PI * 2); ctx.fill();
-
-          ctx.fillStyle = rgba([255, 246, 210], 0.96 * tw * cg);
-          ctx.beginPath(); ctx.arc(fx, fy, 0.036, 0, Math.PI * 2); ctx.fill();
-        }
-      };
-      drawFairyStrand(-3.20, -0.94, -1.55, -0.94, 9, 0.0); // Fireplace mantle
-      drawFairyStrand(-0.14,  3.02,  1.18,  3.02, 8, 2.4); // Upright piano
-      ctx.restore();
-    }
-
-    // 1b. Dining Room South Window Fairy Lights (0.68..-5.72 to 2.62..-5.72)
-    const dr = state.rooms.find(r => r.id === "Dining_Room");
-    if (dr) {
-      const [dx0, dy0, dx1, dy1] = dr.rect;
-      ctx.save();
-      ctx.beginPath(); ctx.rect(dx0, dy0, dx1 - dx0, dy1 - dy0); ctx.clip();
-      ctx.globalCompositeOperation = "screen";
-
-      // Gentle warm holiday bounce inside the Dining Room
-      ctx.fillStyle = rgba([255, 198, 122], 0.10 * cg * dayAtten);
-      ctx.fillRect(dx0, dy0, dx1 - dx0, dy1 - dy0);
-
-      // Warm radial glow radiating northward from the Dining Room window fairy lights
-      const drGlow = ctx.createRadialGradient(1.65, -5.65, 0.08, 1.65, -5.20, 2.35);
-      drGlow.addColorStop(0.00, rgba([255, 214, 134], 0.50 * cg * dayAtten));
-      drGlow.addColorStop(0.45, rgba([255, 184, 102], 0.22 * cg * dayAtten));
-      drGlow.addColorStop(1.00, rgba([255, 160, 82], 0));
-      ctx.fillStyle = drGlow;
-      ctx.beginPath(); ctx.arc(1.65, -5.20, 2.35, 0, Math.PI * 2); ctx.fill();
-
-      for (let i = 0; i < 10; i++) {
-        const t = i / 9;
-        const fx = lerp(0.68, 2.62, t);
-        const fy = -5.72 + Math.sin(t * Math.PI * 3) * 0.04;
-        const tw = 0.65 + 0.35 * Math.sin(nowSec * 3.8 + i * 1.29 + 1.1);
-        const fg = ctx.createRadialGradient(fx, fy, 0.01, fx, fy, 0.22);
-        fg.addColorStop(0, rgba([255, 224, 142], 0.88 * tw * cg));
-        fg.addColorStop(1, rgba([255, 190, 96], 0));
-        ctx.fillStyle = fg;
-        ctx.beginPath(); ctx.arc(fx, fy, 0.22, 0, Math.PI * 2); ctx.fill();
-
-        ctx.fillStyle = rgba([255, 246, 210], 0.96 * tw * cg);
-        ctx.beginPath(); ctx.arc(fx, fy, 0.036, 0, Math.PI * 2); ctx.fill();
-      }
       ctx.restore();
     }
 
@@ -1480,14 +1457,14 @@ function drawScene() {
     ctx.closePath();
     ctx.clip("evenodd");
 
-    ctx.filter = `blur(${(13 * fb).toFixed(1)}px)`;
+    ctx.filter = `blur(${(18 * fb).toFixed(1)}px)`;
     ctx.drawImage(frostCanvas, 0, 0, view.vw, view.vh);
     ctx.filter = "none";
 
-    // Frosted glass tint veil + subtle glass micro-grain outside the focused room
+    // Deeper darkened frosted-glass veil + subtle grain outside the focused room
     ctx.fillStyle = dayFac > 0.35
-      ? `rgba(244, 238, 228, ${0.34 * fb})`
-      : `rgba(8, 13, 24, ${0.42 * fb})`;
+      ? `rgba(18, 16, 14, ${0.56 * fb})`
+      : `rgba(4, 7, 14, ${0.70 * fb})`;
     ctx.fillRect(0, 0, view.vw, view.vh);
     const fp2 = getFrostPattern();
     if (fp2) {
@@ -1782,7 +1759,7 @@ function buildConfigPayload() {
       brightness: Number(r.brightness.toFixed(2)),
       hex: r.hex,
       fixtures: r.fixtures.map(f => ({
-        id: f.id, name: f.name, kind: f.kind || "light", wallSwitchOnly: !!f.wallSwitchOnly,
+        id: f.id, name: f.name, kind: f.kind || "light", strand: f.strand || null, wallSwitchOnly: !!f.wallSwitchOnly,
         pts: f.pts, on: f.on, hex: f.hex || r.hex, brightness: typeof f.brightness === "number" ? f.brightness : r.brightness,
       })),
     };
@@ -2045,6 +2022,9 @@ function syncUI() {
   const showColor = !!selFix && !state.editMode;
   if (fixtureColorPanel) fixtureColorPanel.classList.toggle("open", showColor);
   roomSheet.classList.toggle("color-open", showColor);
+  if (state.openSheet === "room" && state.selectedId) {
+    requestAnimationFrame(() => { if (state.selectedId) zoomToRoom(getSelectedRoom()); });
+  }
 
   if (selFix) {
     if (selectedFixtureName) selectedFixtureName.textContent = selFix.name;
