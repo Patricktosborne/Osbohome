@@ -653,18 +653,23 @@ function drawScene() {
     ctx.restore();
   }
 
+  const extDayAtten = 1 - 0.45 * dayFac;
   for (const r of state.rooms) {
     if (r.interior || r.curBright <= 0.004) continue;
     const col = [r.curR, r.curG, r.curB];
+    let ptWeight = 0;
+    for (const f of r.fixtures) if (f.curBright > 0.004) ptWeight += f.curBright * f.pts.length;
+    const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.52);
     ctx.save();
-    ctx.globalCompositeOperation = "lighter";
+    ctx.globalCompositeOperation = "screen";
     for (const f of r.fixtures) {
       if (f.curBright <= 0.004) continue;
+      const gain = f.curBright * densityScale * extDayAtten;
       for (const [lx, ly, rad] of f.pts) {
         const g = ctx.createRadialGradient(lx, ly, 0.05, lx, ly, rad);
-        g.addColorStop(0, rgba(col, 0.55 * f.curBright));
-        g.addColorStop(0.5, rgba(col, 0.18 * f.curBright));
-        g.addColorStop(1, rgba(col, 0));
+        g.addColorStop(0.00, rgba(col, 0.36 * gain));
+        g.addColorStop(0.45, rgba(col, 0.14 * gain));
+        g.addColorStop(1.00, rgba(col, 0));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
       }
@@ -714,9 +719,9 @@ function drawScene() {
       const dx = rayX * beamLen, dy = rayY * beamLen;
 
       const halo = ctx.createLinearGradient(w.x0, w.y0, w.x0 + dx * 1.35, w.y0 + dy * 1.35);
-      halo.addColorStop(0, rgba(sunColor, 0.22 * sunStrength));
+      halo.addColorStop(0, rgba(sunColor, 0.10 * sunStrength));
       halo.addColorStop(1, rgba(sunColor, 0));
-      ctx.globalCompositeOperation = "lighter";
+      ctx.globalCompositeOperation = "screen";
       ctx.fillStyle = halo;
       ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
 
@@ -726,8 +731,8 @@ function drawScene() {
         const px0 = lerp(w.x0, w.x1, t0), py0 = lerp(w.y0, w.y1, t0);
         const px1 = lerp(w.x0, w.x1, t1), py1 = lerp(w.y0, w.y1, t1);
         const grad = ctx.createLinearGradient(px0, py0, px0 + dx, py0 + dy);
-        grad.addColorStop(0, rgba(sunColor, 0.44 * sunStrength));
-        grad.addColorStop(0.65, rgba(sunColor, 0.16 * sunStrength));
+        grad.addColorStop(0, rgba(sunColor, 0.24 * sunStrength));
+        grad.addColorStop(0.65, rgba(sunColor, 0.09 * sunStrength));
         grad.addColorStop(1, rgba(sunColor, 0));
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -783,26 +788,32 @@ function drawScene() {
   }
   drawRoundFurn(1.70, -3.50, 0.82);
 
-  // Per-Fixture Smooth Additive Interior Lighting
+  // Per-Fixture Filmic Non-Blowout Interior Lighting (screen + density normalization)
+  const dayAtten = 1 - 0.42 * dayFac;
   for (const r of state.rooms) {
     if (!r.interior || r.curBright <= 0.004) continue;
     const [x0, y0, x1, y1] = r.rect;
     const col = [r.curR, r.curG, r.curB];
 
+    let ptWeight = 0;
+    for (const f of r.fixtures) if (f.curBright > 0.004) ptWeight += f.curBright * f.pts.length;
+    const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.52);
+
     ctx.save();
     ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
-    ctx.globalCompositeOperation = "lighter";
+    ctx.globalCompositeOperation = "screen";
 
-    ctx.fillStyle = rgba(col, 0.12 * r.curBright);
+    ctx.fillStyle = rgba(col, 0.06 * r.curBright * dayAtten);
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
 
     for (const f of r.fixtures) {
       if (f.curBright <= 0.004) continue;
+      const gain = f.curBright * densityScale * dayAtten;
       for (const [lx, ly, rad] of f.pts) {
         const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, rad);
-        g.addColorStop(0.00, rgba(col, 0.62 * f.curBright));
-        g.addColorStop(0.18, rgba(col, 0.36 * f.curBright));
-        g.addColorStop(0.50, rgba(col, 0.14 * f.curBright));
+        g.addColorStop(0.00, rgba(col, 0.36 * gain));
+        g.addColorStop(0.24, rgba(col, 0.20 * gain));
+        g.addColorStop(0.56, rgba(col, 0.07 * gain));
         g.addColorStop(1.00, rgba(col, 0.00));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
@@ -811,7 +822,7 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Open-Doorway GI Light Spill
+  // Open-Doorway GI Light Spill (screen + attenuated when destination is already lit)
   for (const p of PORTALS) {
     const src = state.rooms.find(r => r.id === p.from);
     const dst = state.rooms.find(r => r.id === p.to);
@@ -820,13 +831,15 @@ function drawScene() {
     const col = [src.curR, src.curG, src.curB];
     const pmx = 0.5 * (p.x0 + p.x1), pmy = 0.5 * (p.y0 + p.y1);
     const spillLen = 1.65;
+    const spillGain = src.curBright * dayAtten * (1 - 0.50 * dst.curBright);
+    if (spillGain <= 0.01) continue;
 
     ctx.save();
     ctx.beginPath(); ctx.rect(dx0, dy0, dx1 - dx0, dy1 - dy0); ctx.clip();
-    ctx.globalCompositeOperation = "lighter";
+    ctx.globalCompositeOperation = "screen";
     const sg = ctx.createRadialGradient(pmx, pmy, 0.05, pmx + p.nx * 0.55, pmy + p.ny * 0.55, spillLen);
-    sg.addColorStop(0, rgba(col, 0.28 * src.curBright));
-    sg.addColorStop(0.55, rgba(col, 0.09 * src.curBright));
+    sg.addColorStop(0, rgba(col, 0.16 * spillGain));
+    sg.addColorStop(0.55, rgba(col, 0.05 * spillGain));
     sg.addColorStop(1, rgba(col, 0));
     ctx.fillStyle = sg;
     ctx.beginPath();
