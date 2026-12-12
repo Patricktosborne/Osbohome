@@ -8,7 +8,7 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v1";
+const STORAGE_KEY = "osbohome_latest_config_v2";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
 const WORLD_W = WORLD.maxX - WORLD.minX;
@@ -77,6 +77,7 @@ const DEFAULT_ROOM_DEFS = [
         ],
       },
       { id: "tripod", name: "Tripod Floor Lamp", pts: [[-5.4, -0.7, 2.7]], on: true },
+      { id: "tv", name: "Living Room TV", kind: "tv", pts: [[-2.38, -0.98, 3.8]], on: true },
     ],
     brightness: 0.90, hex: "#ffd8a8",
   },
@@ -241,6 +242,7 @@ function hydrateRooms(defs) {
     const fixtures = srcFixtures.map(f => ({
       id: f.id || `fx_${Math.random().toString(36).slice(2, 7)}`,
       name: f.name || "Light",
+      kind: f.kind || "light",
       pts: f.pts,
       on: !!f.on,
       curBright: f.on ? brightness : 0,
@@ -529,11 +531,12 @@ function screenToWorld(sx, sy) {
 }
 
 function positionDrivewayClock() {
-  // Position borderless Clock & Date right over the Driveway!
+  // Position borderless 2x Clock & Date right over the Driveway!
   const pt = worldToScreen(DRIVEWAY_ANCHOR.x, DRIVEWAY_ANCHOR.y, true);
-  // Keep cleanly inside safe viewport edges
-  const x = clamp(pt.x, 86, view.vw - 86);
-  const y = clamp(pt.y, 74, view.vh - 64);
+  const halfW = Math.max(110, (timeTileBtn.offsetWidth || 220) * 0.5 + 12);
+  const halfH = Math.max(54, (timeTileBtn.offsetHeight || 100) * 0.5 + 12);
+  const x = clamp(pt.x, halfW, Math.max(halfW, view.vw - halfW));
+  const y = clamp(pt.y, halfH, Math.max(halfH, view.vh - halfH));
   timeTileBtn.style.left = `${x}px`;
   timeTileBtn.style.top = `${y}px`;
 }
@@ -603,12 +606,12 @@ function drawScene() {
   const goldenFac = smoothstep(-4, 4, elDeg) * (1 - smoothstep(10, 26, elDeg));
   const cloudDim = 1 - state.weather.cloudCover * 0.32;
 
-  // +20% Night Mode Global Lift (lifted night values so nothing gets too dark!)
-  const bgNight = [42, 48, 62];
-  const bgDay   = [212, 212, 208];
-  const bgGold  = [78, 56, 62];
+  // Exterior: near black at night, warm sunlit tones during the day
+  const bgNight = [5, 7, 13];
+  const bgDay   = [224, 212, 192];
+  const bgGold  = [88, 56, 48];
   let yardBg = mixRgb(bgNight, bgDay, dayFac);
-  yardBg = mixRgb(yardBg, bgGold, goldenFac * 0.42);
+  yardBg = mixRgb(yardBg, bgGold, goldenFac * 0.44);
 
   const azRad = azDeg * Math.PI / 180;
   const rayX = -Math.sin(azRad);
@@ -616,22 +619,23 @@ function drawScene() {
   const sunVisible = elDeg > -1.0;
   const sunStrength = smoothstep(-1, 16, elDeg) * cloudDim;
   const shadowLen = sunVisible ? clamp(2.8 / Math.max(0.22, Math.tan(Math.max(4, elDeg) * Math.PI / 180)), 0.7, 7.2) : 0;
-  const sunColor = mixRgb([255, 136, 58], [255, 245, 224], smoothstep(0, 24, elDeg));
+  const sunColor = mixRgb([255, 138, 62], [255, 238, 206], smoothstep(0, 24, elDeg));
 
-  ctx.fillStyle = rgba(yardBg.map(v => v * 0.54), 1);
+  const extBgMul = lerp(0.85, 0.54, dayFac);
+  ctx.fillStyle = rgba(yardBg.map(v => v * extBgMul), 1);
   ctx.fillRect(0, 0, view.vw, view.vh);
 
   // =========================================================================
-  // PASS 1: SIMPLE BLURRED EXTERIOR (NO POOL, +20% NIGHT LIFT)
+  // PASS 1: SIMPLE BLURRED EXTERIOR (NEAR BLACK AT NIGHT, WARM IN DAY)
   // =========================================================================
   ctx.save();
   ctx.filter = "blur(8px)";
   applyWorldTransform(ctx);
 
-  const extMul = 0.54;
-  const yardLawn = mixRgb([36, 46, 44], [110, 122, 110], dayFac).map(v => v * extMul);
-  const concrete = mixRgb([52, 58, 70], [172, 172, 168], dayFac).map(v => v * extMul);
-  const woodDeck = mixRgb([44, 42, 50], [110, 106, 102], dayFac).map(v => v * extMul);
+  const extMul = lerp(0.82, 0.56, dayFac);
+  const yardLawn = mixRgb([5, 8, 14], [136, 130, 108], dayFac).map(v => v * extMul);
+  const concrete = mixRgb([8, 11, 18], [192, 180, 158], dayFac).map(v => v * extMul);
+  const woodDeck = mixRgb([7, 9, 15], [146, 124, 98], dayFac).map(v => v * extMul);
 
   ctx.fillStyle = rgba(yardLawn, 1);
   ctx.fillRect(-18, -12, 36, 26);
@@ -645,7 +649,7 @@ function drawScene() {
 
   if (sunVisible && sunStrength > 0.02) {
     ctx.save();
-    ctx.fillStyle = `rgba(4, 8, 16, ${0.36 * sunStrength})`;
+    ctx.fillStyle = `rgba(12, 10, 8, ${0.38 * sunStrength})`;
     ctx.translate(rayX * shadowLen * 0.46, rayY * shadowLen * 0.46);
     ctx.fillRect(-11.9, 3.05, 15.4, 4.45);
     ctx.fillRect(-8.10, -7.05, 11.6, 10.63);
@@ -653,13 +657,13 @@ function drawScene() {
     ctx.restore();
   }
 
-  const extDayAtten = 1 - 0.45 * dayFac;
+  const extDayAtten = 1 - 0.35 * dayFac;
   for (const r of state.rooms) {
     if (r.interior || r.curBright <= 0.004) continue;
-    const col = [r.curR, r.curG, r.curB];
+    const col = [r.curR * 0.92, r.curG * 0.92, r.curB * 0.92];
     let ptWeight = 0;
     for (const f of r.fixtures) if (f.curBright > 0.004) ptWeight += f.curBright * f.pts.length;
-    const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.52);
+    const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.38);
     ctx.save();
     ctx.globalCompositeOperation = "screen";
     for (const f of r.fixtures) {
@@ -667,8 +671,8 @@ function drawScene() {
       const gain = f.curBright * densityScale * extDayAtten;
       for (const [lx, ly, rad] of f.pts) {
         const g = ctx.createRadialGradient(lx, ly, 0.05, lx, ly, rad);
-        g.addColorStop(0.00, rgba(col, 0.36 * gain));
-        g.addColorStop(0.45, rgba(col, 0.14 * gain));
+        g.addColorStop(0.00, rgba(col, 0.68 * gain));
+        g.addColorStop(0.42, rgba(col, 0.30 * gain));
         g.addColorStop(1.00, rgba(col, 0));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
@@ -679,24 +683,24 @@ function drawScene() {
   ctx.restore();
 
   // =========================================================================
-  // PASS 2: RAZOR-SHARP RAY-TRACED HOUSE FLOORPLAN (+20% NIGHT LIFT!)
+  // PASS 2: RAZOR-SHARP RAY-TRACED HOUSE FLOORPLAN
+  // Unlit rooms are darker (bluer at night, warmer in day) so lights have strong impact!
   // =========================================================================
   ctx.save();
   ctx.filter = "none";
   applyWorldTransform(ctx);
 
-  // Lifted night interior base: [56, 62, 76] (~20% brighter than before!) -> [124, 128, 134] day
-  const floorBase = mixRgb([56, 62, 76], [124, 128, 134], dayFac * 0.65);
+  const floorBase = mixRgb([22, 33, 56], [94, 84, 70], dayFac);
   for (const r of state.rooms) {
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
     ctx.fillStyle = rgba(floorBase, 1);
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    drawRoomAmbientOcclusion(ctx, x0, y0, x1, y1, 0.72, 0.30 + 0.10 * dayFac);
+    drawRoomAmbientOcclusion(ctx, x0, y0, x1, y1, 0.72, 0.34 + 0.08 * dayFac);
   }
 
   // Living Room area rug
-  ctx.fillStyle = rgba(mixRgb([64, 71, 86], [138, 141, 146], dayFac * 0.65), 0.84);
+  ctx.fillStyle = rgba(mixRgb([28, 41, 68], [108, 96, 80], dayFac), 0.86);
   drawRoundedRect(ctx, -4.65, -0.35, 4.10, 3.05, 0.10);
   ctx.fill();
 
@@ -719,7 +723,7 @@ function drawScene() {
       const dx = rayX * beamLen, dy = rayY * beamLen;
 
       const halo = ctx.createLinearGradient(w.x0, w.y0, w.x0 + dx * 1.35, w.y0 + dy * 1.35);
-      halo.addColorStop(0, rgba(sunColor, 0.10 * sunStrength));
+      halo.addColorStop(0, rgba(sunColor, 0.12 * sunStrength));
       halo.addColorStop(1, rgba(sunColor, 0));
       ctx.globalCompositeOperation = "screen";
       ctx.fillStyle = halo;
@@ -731,8 +735,8 @@ function drawScene() {
         const px0 = lerp(w.x0, w.x1, t0), py0 = lerp(w.y0, w.y1, t0);
         const px1 = lerp(w.x0, w.x1, t1), py1 = lerp(w.y0, w.y1, t1);
         const grad = ctx.createLinearGradient(px0, py0, px0 + dx, py0 + dy);
-        grad.addColorStop(0, rgba(sunColor, 0.24 * sunStrength));
-        grad.addColorStop(0.65, rgba(sunColor, 0.09 * sunStrength));
+        grad.addColorStop(0, rgba(sunColor, 0.30 * sunStrength));
+        grad.addColorStop(0.65, rgba(sunColor, 0.12 * sunStrength));
         grad.addColorStop(1, rgba(sunColor, 0));
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -743,10 +747,10 @@ function drawScene() {
     }
   }
 
-  // Soft directional furniture shadows + clay furniture (+20% night lift!)
-  const furnFill = mixRgb([70, 77, 92], [152, 154, 158], dayFac * 0.65);
-  const furnTop  = mixRgb([84, 92, 108], [168, 170, 174], dayFac * 0.65);
-  const furnEdge = mixRgb([36, 42, 54], [94, 98, 106], dayFac * 0.65);
+  // Soft directional furniture shadows + clay furniture (bluer night, warmer day)
+  const furnFill = mixRgb([30, 44, 72], [116, 104, 88], dayFac);
+  const furnTop  = mixRgb([40, 58, 92], [134, 120, 102], dayFac);
+  const furnEdge = mixRgb([12, 18, 32], [68, 58, 46], dayFac);
 
   for (const f of FURNITURE) {
     const rm = state.rooms.find(r => r.id === f.room);
@@ -760,26 +764,26 @@ function drawScene() {
     }
 
     ctx.save();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.16 + 0.14 * (rm ? rm.curBright : 0)})`;
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.18 + 0.16 * (rm ? rm.curBright : 0)})`;
     drawRoundedRect(ctx, f.x + shx * 1.15 - 0.06, f.y + shy * 1.15 - 0.06, f.w + 0.12, f.h + 0.12, f.r + 0.06);
     ctx.fill();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.24 + 0.14 * (rm ? rm.curBright : 0)})`;
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.28 + 0.16 * (rm ? rm.curBright : 0)})`;
     drawRoundedRect(ctx, f.x + shx * 0.55 - 0.02, f.y + shy * 0.55 - 0.02, f.w + 0.04, f.h + 0.04, f.r + 0.02);
     ctx.fill();
 
     const fg = ctx.createLinearGradient(f.x, f.y, f.x + f.w, f.y + f.h);
     fg.addColorStop(0, rgba(furnFill, 1)); fg.addColorStop(1, rgba(furnTop, 1));
-    ctx.fillStyle = fg; ctx.strokeStyle = rgba(furnEdge, 0.55); ctx.lineWidth = 0.04;
+    ctx.fillStyle = fg; ctx.strokeStyle = rgba(furnEdge, 0.58); ctx.lineWidth = 0.04;
     drawRoundedRect(ctx, f.x, f.y, f.w, f.h, f.r);
     ctx.fill(); ctx.stroke();
     ctx.restore();
   }
 
   const drawRoundFurn = (cx, cy, rad) => {
-    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillStyle = "rgba(0,0,0,0.24)";
     ctx.beginPath(); ctx.arc(cx + 0.06, cy - 0.06, rad + 0.06, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = rgba(furnTop, 1);
-    ctx.strokeStyle = rgba(furnEdge, 0.55); ctx.lineWidth = 0.04;
+    ctx.strokeStyle = rgba(furnEdge, 0.58); ctx.lineWidth = 0.04;
     ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   };
   for (let a = 0; a < 4; a++) {
@@ -788,32 +792,82 @@ function drawScene() {
   }
   drawRoundFurn(1.70, -3.50, 0.82);
 
-  // Per-Fixture Filmic Non-Blowout Interior Lighting (screen + density normalization)
-  const dayAtten = 1 - 0.42 * dayFac;
+  // Per-Fixture High-Impact Filmic Interior Lighting (screen + capped peak so nothing blows out!)
+  const dayAtten = 1 - 0.18 * dayFac;
+  const nowSec = performance.now() * 0.001;
   for (const r of state.rooms) {
     if (!r.interior || r.curBright <= 0.004) continue;
     const [x0, y0, x1, y1] = r.rect;
-    const col = [r.curR, r.curG, r.curB];
+    // Cap peak light RGB at 92% so screen blending has a rich filmic shoulder and never clips to 255 white!
+    const col = [r.curR * 0.92, r.curG * 0.92, r.curB * 0.92];
 
-    let ptWeight = 0;
-    for (const f of r.fixtures) if (f.curBright > 0.004) ptWeight += f.curBright * f.pts.length;
-    const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.52);
+    let lampWeight = 0;
+    let lampSum = 0;
+    let lampCount = 0;
+    for (const f of r.fixtures) {
+      if (f.kind === "tv") continue;
+      lampCount++;
+      if (f.curBright > 0.004) {
+        lampWeight += f.curBright * f.pts.length;
+        lampSum += f.curBright;
+      }
+    }
+    const roomLampBright = lampCount > 0 ? lampSum / lampCount : 0;
+    const densityScale = 1 / Math.pow(Math.max(1, lampWeight), 0.38);
 
     ctx.save();
     ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
     ctx.globalCompositeOperation = "screen";
 
-    ctx.fillStyle = rgba(col, 0.06 * r.curBright * dayAtten);
-    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    // Soft room-wide GI bounce from regular lights
+    if (roomLampBright > 0.004) {
+      ctx.fillStyle = rgba(col, 0.22 * roomLampBright * dayAtten);
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
 
     for (const f of r.fixtures) {
       if (f.curBright <= 0.004) continue;
+
+      if (f.kind === "tv") {
+        // Directional animated TV screen glow projecting into the Living Room!
+        const [tx, ty, trad] = f.pts[0];
+        const flicker = 0.88 + 0.08 * Math.sin(nowSec * 3.1) + 0.04 * Math.sin(nowSec * 7.7 + 1.3);
+        const shift = 0.5 + 0.5 * Math.sin(nowSec * 1.15);
+        const tvCol = mixRgb([95, 168, 245], [140, 212, 248], shift);
+        const tvGain = f.curBright * flicker * dayAtten;
+
+        // Directional cone cast northward toward sofa & rug
+        const cg = ctx.createRadialGradient(tx, ty + 0.15, 0.08, tx, ty + 1.15, trad);
+        cg.addColorStop(0.00, rgba(tvCol, 0.72 * tvGain));
+        cg.addColorStop(0.32, rgba(tvCol, 0.38 * tvGain));
+        cg.addColorStop(0.72, rgba(tvCol, 0.12 * tvGain));
+        cg.addColorStop(1.00, rgba(tvCol, 0.00));
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.moveTo(tx - 0.65, ty - 0.02);
+        ctx.lineTo(tx + 0.65, ty - 0.02);
+        ctx.lineTo(tx + 2.45, ty + trad);
+        ctx.lineTo(tx - 2.45, ty + trad);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp glowing TV screen bar on the media wall
+        ctx.strokeStyle = rgba([180, 228, 255], 0.92 * tvGain);
+        ctx.lineWidth = 0.10;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(tx - 0.64, ty - 0.04);
+        ctx.lineTo(tx + 0.64, ty - 0.04);
+        ctx.stroke();
+        continue;
+      }
+
       const gain = f.curBright * densityScale * dayAtten;
       for (const [lx, ly, rad] of f.pts) {
         const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, rad);
-        g.addColorStop(0.00, rgba(col, 0.36 * gain));
-        g.addColorStop(0.24, rgba(col, 0.20 * gain));
-        g.addColorStop(0.56, rgba(col, 0.07 * gain));
+        g.addColorStop(0.00, rgba(col, 0.64 * gain));
+        g.addColorStop(0.24, rgba(col, 0.36 * gain));
+        g.addColorStop(0.56, rgba(col, 0.13 * gain));
         g.addColorStop(1.00, rgba(col, 0.00));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
@@ -828,18 +882,18 @@ function drawScene() {
     const dst = state.rooms.find(r => r.id === p.to);
     if (!src || !dst || src.curBright <= 0.05) continue;
     const [dx0, dy0, dx1, dy1] = dst.rect;
-    const col = [src.curR, src.curG, src.curB];
+    const col = [src.curR * 0.92, src.curG * 0.92, src.curB * 0.92];
     const pmx = 0.5 * (p.x0 + p.x1), pmy = 0.5 * (p.y0 + p.y1);
-    const spillLen = 1.65;
-    const spillGain = src.curBright * dayAtten * (1 - 0.50 * dst.curBright);
+    const spillLen = 1.75;
+    const spillGain = src.curBright * dayAtten * (1 - 0.55 * dst.curBright);
     if (spillGain <= 0.01) continue;
 
     ctx.save();
     ctx.beginPath(); ctx.rect(dx0, dy0, dx1 - dx0, dy1 - dy0); ctx.clip();
     ctx.globalCompositeOperation = "screen";
     const sg = ctx.createRadialGradient(pmx, pmy, 0.05, pmx + p.nx * 0.55, pmy + p.ny * 0.55, spillLen);
-    sg.addColorStop(0, rgba(col, 0.16 * spillGain));
-    sg.addColorStop(0.55, rgba(col, 0.05 * spillGain));
+    sg.addColorStop(0, rgba(col, 0.28 * spillGain));
+    sg.addColorStop(0.55, rgba(col, 0.09 * spillGain));
     sg.addColorStop(1, rgba(col, 0));
     ctx.fillStyle = sg;
     ctx.beginPath();
@@ -851,8 +905,8 @@ function drawScene() {
   }
 
   // 3D Beveled Architectural Cut-Walls & Window Glazing
-  const wallDark = mixRgb([18, 22, 32], [28, 32, 40], dayFac);
-  const wallRim  = mixRgb([56, 66, 84], [82, 88, 100], dayFac);
+  const wallDark = mixRgb([10, 14, 24], [38, 32, 26], dayFac);
+  const wallRim  = mixRgb([44, 58, 86], [96, 84, 70], dayFac);
   ctx.strokeStyle = rgba(wallDark, 1);
   ctx.lineWidth = 0.22; ctx.lineJoin = "miter";
   for (const r of state.rooms) {
@@ -1057,7 +1111,7 @@ function buildConfigPayload() {
     payload[r.id] = {
       brightness: Number(r.brightness.toFixed(2)),
       hex: r.hex,
-      fixtures: r.fixtures.map(f => ({ id: f.id, name: f.name, pts: f.pts, on: f.on })),
+      fixtures: r.fixtures.map(f => ({ id: f.id, name: f.name, kind: f.kind || "light", pts: f.pts, on: f.on })),
     };
   }
   return payload;
