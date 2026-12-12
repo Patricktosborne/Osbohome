@@ -272,6 +272,8 @@ const state = {
   openSheet: null,
   editMode: false,
   playing: false,
+  christmasOn: true,
+  christmasGlow: 1.0,
   weather: {
     temp: null, feels: null, hi: null, lo: null, hum: null, wind: null,
     code: 0, desc: "Studio City, CA", icon: "🌤️", sunrise: "--:--", sunset: "--:--",
@@ -299,12 +301,16 @@ const timeSheet = document.getElementById("timeSheet");
 const weatherSheet = document.getElementById("weatherSheet");
 const scenesSheet = document.getElementById("scenesSheet");
 
+const drivewayHero = document.getElementById("drivewayHero");
 const timeTileBtn = document.getElementById("timeTileBtn");
 const heroClock = document.getElementById("heroClock");
 const heroDate = document.getElementById("heroDate");
 const weatherTileBtn = document.getElementById("weatherTileBtn");
 const weatherTileIcon = document.getElementById("weatherTileIcon");
 const weatherTileTemp = document.getElementById("weatherTileTemp");
+const weatherTileCond = document.getElementById("weatherTileCond");
+const christmasBtn = document.getElementById("christmasBtn");
+const christmasLabel = document.getElementById("christmasLabel");
 const scenesTileBtn = document.getElementById("scenesTileBtn");
 const countTileText = document.getElementById("countTileText");
 const quickOffBtn = document.getElementById("quickOffBtn");
@@ -466,6 +472,7 @@ function syncWeatherUI() {
   if (w.temp === null) return;
   weatherTileIcon.textContent = w.icon;
   weatherTileTemp.textContent = `${w.temp}°`;
+  if (weatherTileCond) weatherTileCond.textContent = w.desc;
   document.getElementById("wHeroIcon").textContent = w.icon;
   document.getElementById("wHeroTemp").textContent = `${w.temp}°F`;
   document.getElementById("wHeroDesc").textContent = `${w.desc} · Studio City, CA`;
@@ -531,14 +538,14 @@ function screenToWorld(sx, sy) {
 }
 
 function positionDrivewayClock() {
-  // Position borderless 2x Clock & Date right over the Driveway!
+  // Position borderless Clock, Date & Live Weather right over the Driveway!
   const pt = worldToScreen(DRIVEWAY_ANCHOR.x, DRIVEWAY_ANCHOR.y, true);
-  const halfW = Math.max(110, (timeTileBtn.offsetWidth || 220) * 0.5 + 12);
-  const halfH = Math.max(54, (timeTileBtn.offsetHeight || 100) * 0.5 + 12);
+  const halfW = Math.max(120, (drivewayHero.offsetWidth || 240) * 0.5 + 14);
+  const halfH = Math.max(68, (drivewayHero.offsetHeight || 136) * 0.5 + 14);
   const x = clamp(pt.x, halfW, Math.max(halfW, view.vw - halfW));
   const y = clamp(pt.y, halfH, Math.max(halfH, view.vh - halfH));
-  timeTileBtn.style.left = `${x}px`;
-  timeTileBtn.style.top = `${y}px`;
+  drivewayHero.style.left = `${x}px`;
+  drivewayHero.style.top = `${y}px`;
 }
 
 function zoomToRoom(room) {
@@ -547,7 +554,7 @@ function zoomToRoom(room) {
     cam.tgtY = MID_Y;
     cam.tgtZoom = 1.0;
     cam.tgtShiftY = 0;
-    timeTileBtn.classList.remove("hidden-zoom");
+    drivewayHero.classList.remove("hidden-zoom");
     return;
   }
   const [x0, y0, x1, y1] = room.rect;
@@ -563,7 +570,7 @@ function zoomToRoom(room) {
   cam.tgtY = 0.5 * (y0 + y1);
   cam.tgtZoom = clamp(targetScale / view.baseScale, 1.55, 3.2);
   cam.tgtShiftY = -view.vh * 0.22; // Lift zoomed room into upper half above sheet!
-  timeTileBtn.classList.add("hidden-zoom");
+  drivewayHero.classList.add("hidden-zoom");
 }
 
 function drawRoundedRect(c, x, y, w, h, r) {
@@ -723,7 +730,7 @@ function drawScene() {
       const dx = rayX * beamLen, dy = rayY * beamLen;
 
       const halo = ctx.createLinearGradient(w.x0, w.y0, w.x0 + dx * 1.35, w.y0 + dy * 1.35);
-      halo.addColorStop(0, rgba(sunColor, 0.12 * sunStrength));
+      halo.addColorStop(0, rgba(sunColor, 0.24 * sunStrength));
       halo.addColorStop(1, rgba(sunColor, 0));
       ctx.globalCompositeOperation = "screen";
       ctx.fillStyle = halo;
@@ -735,8 +742,8 @@ function drawScene() {
         const px0 = lerp(w.x0, w.x1, t0), py0 = lerp(w.y0, w.y1, t0);
         const px1 = lerp(w.x0, w.x1, t1), py1 = lerp(w.y0, w.y1, t1);
         const grad = ctx.createLinearGradient(px0, py0, px0 + dx, py0 + dy);
-        grad.addColorStop(0, rgba(sunColor, 0.30 * sunStrength));
-        grad.addColorStop(0.65, rgba(sunColor, 0.12 * sunStrength));
+        grad.addColorStop(0, rgba(sunColor, 0.58 * sunStrength));
+        grad.addColorStop(0.62, rgba(sunColor, 0.24 * sunStrength));
         grad.addColorStop(1, rgba(sunColor, 0));
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -792,14 +799,14 @@ function drawScene() {
   }
   drawRoundFurn(1.70, -3.50, 0.82);
 
-  // Per-Fixture High-Impact Filmic Interior Lighting (screen + capped peak so nothing blows out!)
-  const dayAtten = 1 - 0.18 * dayFac;
+  // Per-Fixture High-Impact Filmic Interior Lighting (brighter, smooth screen roll-off)
+  const dayAtten = 1 - 0.14 * dayFac;
   const nowSec = performance.now() * 0.001;
   for (const r of state.rooms) {
     if (!r.interior || r.curBright <= 0.004) continue;
     const [x0, y0, x1, y1] = r.rect;
-    // Cap peak light RGB at 92% so screen blending has a rich filmic shoulder and never clips to 255 white!
-    const col = [r.curR * 0.92, r.curG * 0.92, r.curB * 0.92];
+    // Cap peak light RGB at 96% so screen blending glows brightly without hard 255 blowout
+    const col = [r.curR * 0.96, r.curG * 0.96, r.curB * 0.96];
 
     let lampWeight = 0;
     let lampSum = 0;
@@ -813,7 +820,7 @@ function drawScene() {
       }
     }
     const roomLampBright = lampCount > 0 ? lampSum / lampCount : 0;
-    const densityScale = 1 / Math.pow(Math.max(1, lampWeight), 0.38);
+    const densityScale = 1 / Math.pow(Math.max(1, lampWeight), 0.34);
 
     ctx.save();
     ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
@@ -821,7 +828,7 @@ function drawScene() {
 
     // Soft room-wide GI bounce from regular lights
     if (roomLampBright > 0.004) {
-      ctx.fillStyle = rgba(col, 0.22 * roomLampBright * dayAtten);
+      ctx.fillStyle = rgba(col, 0.32 * roomLampBright * dayAtten);
       ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     }
 
@@ -838,9 +845,9 @@ function drawScene() {
 
         // Directional cone cast northward toward sofa & rug
         const cg = ctx.createRadialGradient(tx, ty + 0.15, 0.08, tx, ty + 1.15, trad);
-        cg.addColorStop(0.00, rgba(tvCol, 0.72 * tvGain));
-        cg.addColorStop(0.32, rgba(tvCol, 0.38 * tvGain));
-        cg.addColorStop(0.72, rgba(tvCol, 0.12 * tvGain));
+        cg.addColorStop(0.00, rgba(tvCol, 0.78 * tvGain));
+        cg.addColorStop(0.32, rgba(tvCol, 0.42 * tvGain));
+        cg.addColorStop(0.72, rgba(tvCol, 0.14 * tvGain));
         cg.addColorStop(1.00, rgba(tvCol, 0.00));
         ctx.fillStyle = cg;
         ctx.beginPath();
@@ -852,7 +859,7 @@ function drawScene() {
         ctx.fill();
 
         // Crisp glowing TV screen bar on the media wall
-        ctx.strokeStyle = rgba([180, 228, 255], 0.92 * tvGain);
+        ctx.strokeStyle = rgba([185, 232, 255], 0.95 * tvGain);
         ctx.lineWidth = 0.10;
         ctx.lineCap = "round";
         ctx.beginPath();
@@ -865,9 +872,9 @@ function drawScene() {
       const gain = f.curBright * densityScale * dayAtten;
       for (const [lx, ly, rad] of f.pts) {
         const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, rad);
-        g.addColorStop(0.00, rgba(col, 0.64 * gain));
-        g.addColorStop(0.24, rgba(col, 0.36 * gain));
-        g.addColorStop(0.56, rgba(col, 0.13 * gain));
+        g.addColorStop(0.00, rgba(col, 0.84 * gain));
+        g.addColorStop(0.26, rgba(col, 0.50 * gain));
+        g.addColorStop(0.58, rgba(col, 0.18 * gain));
         g.addColorStop(1.00, rgba(col, 0.00));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
@@ -882,18 +889,18 @@ function drawScene() {
     const dst = state.rooms.find(r => r.id === p.to);
     if (!src || !dst || src.curBright <= 0.05) continue;
     const [dx0, dy0, dx1, dy1] = dst.rect;
-    const col = [src.curR * 0.92, src.curG * 0.92, src.curB * 0.92];
+    const col = [src.curR * 0.96, src.curG * 0.96, src.curB * 0.96];
     const pmx = 0.5 * (p.x0 + p.x1), pmy = 0.5 * (p.y0 + p.y1);
-    const spillLen = 1.75;
-    const spillGain = src.curBright * dayAtten * (1 - 0.55 * dst.curBright);
+    const spillLen = 1.85;
+    const spillGain = src.curBright * dayAtten * (1 - 0.52 * dst.curBright);
     if (spillGain <= 0.01) continue;
 
     ctx.save();
     ctx.beginPath(); ctx.rect(dx0, dy0, dx1 - dx0, dy1 - dy0); ctx.clip();
     ctx.globalCompositeOperation = "screen";
     const sg = ctx.createRadialGradient(pmx, pmy, 0.05, pmx + p.nx * 0.55, pmy + p.ny * 0.55, spillLen);
-    sg.addColorStop(0, rgba(col, 0.28 * spillGain));
-    sg.addColorStop(0.55, rgba(col, 0.09 * spillGain));
+    sg.addColorStop(0, rgba(col, 0.38 * spillGain));
+    sg.addColorStop(0.55, rgba(col, 0.13 * spillGain));
     sg.addColorStop(1, rgba(col, 0));
     ctx.fillStyle = sg;
     ctx.beginPath();
@@ -930,6 +937,126 @@ function drawScene() {
   ctx.lineWidth = 0.11;
   for (const w of WINDOWS) {
     ctx.beginPath(); ctx.moveTo(w.x0, w.y0); ctx.lineTo(w.x1, w.y1); ctx.stroke();
+  }
+
+  // Christmas Tree (left of Living Room fireplace) + Front-of-House Multicolor String Lights
+  if (state.christmasGlow > 0.005) {
+    const cg = state.christmasGlow;
+    const xmasCols = [
+      [255, 62, 78],   // Ruby Red
+      [48, 226, 118],  // Emerald Green
+      [255, 196, 52],  // Warm Gold
+      [64, 168, 255],  // Sapphire Blue
+      [226, 98, 255],  // Berry Magenta
+    ];
+
+    // 1. Living Room Christmas Tree to the left of the fireplace (-0.78, -0.58)
+    const tx = -0.78, ty = -0.58;
+    const lr = state.rooms.find(r => r.id === "Living_Room");
+    ctx.save();
+    if (lr) {
+      const [lx0, ly0, lx1, ly1] = lr.rect;
+      ctx.beginPath(); ctx.rect(lx0, ly0, lx1 - lx0, ly1 - ly0); ctx.clip();
+    }
+    // Cozy warm multicolored holiday floor glow around the tree
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const treeGlow = ctx.createRadialGradient(tx, ty, 0.08, tx, ty, 2.35);
+    treeGlow.addColorStop(0.00, rgba([255, 198, 108], 0.56 * cg * dayAtten));
+    treeGlow.addColorStop(0.40, rgba([255, 150, 88], 0.24 * cg * dayAtten));
+    treeGlow.addColorStop(1.00, rgba([255, 130, 72], 0));
+    ctx.fillStyle = treeGlow;
+    ctx.beginPath(); ctx.arc(tx, ty, 2.35, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Tree drop shadow
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.34 * cg})`;
+    ctx.beginPath(); ctx.arc(tx + 0.07, ty - 0.07, 0.60, 0, Math.PI * 2); ctx.fill();
+
+    // Layered scalloped evergreen boughs (top-down silhouette)
+    const drawBoughLayer = (rad, lobes, rot, fillRgb) => {
+      ctx.fillStyle = rgba(fillRgb, cg);
+      ctx.beginPath();
+      const steps = lobes * 2;
+      for (let i = 0; i <= steps; i++) {
+        const a = rot + (i / steps) * Math.PI * 2;
+        const r = (i % 2 === 0) ? rad : rad * 0.76;
+        const px = tx + Math.cos(a) * r, py = ty + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawBoughLayer(0.56, 11, 0.15, [18, 66, 40]);
+    drawBoughLayer(0.42, 9,  0.48, [26, 90, 52]);
+    drawBoughLayer(0.27, 7,  0.82, [38, 116, 66]);
+
+    // Twinkling multicolor lights on the Christmas tree
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (let i = 0; i < 14; i++) {
+      const ring = i < 8 ? 0.41 : 0.24;
+      const ang = (i < 8 ? (i / 8) : ((i - 8) / 6)) * Math.PI * 2 + (i < 8 ? 0.2 : 0.6);
+      const bx = tx + Math.cos(ang) * ring;
+      const by = ty + Math.sin(ang) * ring;
+      const col = xmasCols[i % xmasCols.length];
+      const tw = 0.68 + 0.32 * Math.sin(nowSec * 3.4 + i * 1.37);
+      const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.24);
+      bg.addColorStop(0, rgba(col, 0.85 * tw * cg));
+      bg.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(bx, by, 0.24, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = rgba([255, 248, 232], 0.92 * tw * cg);
+      ctx.beginPath(); ctx.arc(bx, by, 0.042, 0, Math.PI * 2); ctx.fill();
+    }
+    // Glowing golden star topper
+    const starGlow = ctx.createRadialGradient(tx, ty, 0.01, tx, ty, 0.28);
+    starGlow.addColorStop(0, rgba([255, 236, 140], 0.95 * cg));
+    starGlow.addColorStop(1, rgba([255, 200, 80], 0));
+    ctx.fillStyle = starGlow;
+    ctx.beginPath(); ctx.arc(tx, ty, 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgba([255, 248, 205], 0.98 * cg);
+    ctx.beginPath(); ctx.arc(tx, ty, 0.068, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+
+    // 2. Front-of-House Multicolor String Lights along the West facade & Porch eaves
+    const frontSegments = [
+      [-11.98, 7.45, -11.98, 3.05], // Primary Bedroom west facade
+      [-11.98, 3.05,  -8.16, 3.05], // Primary Bedroom front step
+      [ -8.16, 3.05,  -8.16, 1.08], // Foyer west facade
+      [ -8.32, 1.08,  -8.32,-1.32], // Front porch overhang
+      [ -6.22,-1.18,  -6.22,-7.05], // Garage front facade
+    ];
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    let bulbIdx = 0;
+    for (const [sx0, sy0, sx1, sy1] of frontSegments) {
+      const len = Math.hypot(sx1 - sx0, sy1 - sy0);
+      const count = Math.max(2, Math.round(len / 0.44));
+      for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        const bx = lerp(sx0, sx1, t);
+        const by = lerp(sy0, sy1, t);
+        const col = xmasCols[bulbIdx % xmasCols.length];
+        const tw = 0.72 + 0.28 * Math.sin(nowSec * 2.9 + bulbIdx * 0.92);
+        const haloR = 0.56;
+        const g = ctx.createRadialGradient(bx, by, 0.02, bx, by, haloR);
+        g.addColorStop(0.00, rgba(col, 0.78 * tw * cg * (1 - 0.35 * dayFac)));
+        g.addColorStop(0.45, rgba(col, 0.26 * tw * cg * (1 - 0.35 * dayFac)));
+        g.addColorStop(1.00, rgba(col, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(bx, by, haloR, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = rgba(col, 0.96 * cg);
+        ctx.beginPath(); ctx.arc(bx, by, 0.062, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = rgba([255, 250, 240], 0.85 * tw * cg);
+        ctx.beginPath(); ctx.arc(bx, by, 0.026, 0, Math.PI * 2); ctx.fill();
+        bulbIdx++;
+      }
+    }
+    ctx.restore();
   }
 
   // Highlight ring on zoomed room or brief single-tap flash
@@ -1001,6 +1128,7 @@ function animate(nowMs) {
   }
 
   const k = Math.min(1, dt * 9.0);
+  state.christmasGlow = lerp(state.christmasGlow, state.christmasOn ? 1 : 0, k);
   for (const r of state.rooms) {
     let activeFrac = 0;
     for (const f of r.fixtures) {
@@ -1475,6 +1603,14 @@ document.querySelectorAll(".scene-pill[data-scene]").forEach(btn => {
 
 window.addEventListener("resize", updateViewport);
 window.addEventListener("orientationchange", updateViewport);
+
+if (christmasBtn) {
+  christmasBtn.addEventListener("click", () => {
+    state.christmasOn = !state.christmasOn;
+    christmasBtn.classList.toggle("holiday-active", state.christmasOn);
+    if (christmasLabel) christmasLabel.textContent = state.christmasOn ? "Xmas" : "Off";
+  });
+}
 
 buildRoomsList();
 updateViewport();

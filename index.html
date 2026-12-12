@@ -8,7 +8,7 @@
   <title>Osbohome</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -17,22 +17,26 @@
     <canvas id="floorplanCanvas"></canvas>
   </div>
 
-  <!-- Borderless Floating Clock & Date positioned dynamically over the Driveway -->
-  <button class="driveway-clock" id="timeTileBtn" aria-label="Time &amp; Sun Controls">
-    <div class="clock-hero-time" id="heroClock">1:40 PM</div>
-    <div class="clock-hero-date" id="heroDate">Sat, Dec 12</div>
-  </button>
-
-  <!-- Top-Left: Live Studio City Weather Tile -->
-  <div class="floating-dock dock-tl">
-    <button class="squircle-tile weather-tile" id="weatherTileBtn" aria-label="Studio City Weather">
-      <span class="tile-icon" id="weatherTileIcon">🌤️</span>
-      <span class="tile-label" id="weatherTileTemp">--°</span>
+  <!-- Borderless Floating Clock, Date & Live Weather positioned over the Driveway -->
+  <div class="driveway-hero" id="drivewayHero">
+    <button class="driveway-clock" id="timeTileBtn" aria-label="Time &amp; Sun Controls">
+      <div class="clock-hero-time" id="heroClock">1:40 PM</div>
+      <div class="clock-hero-date" id="heroDate">Sat, Dec 12</div>
+    </button>
+    <button class="driveway-weather" id="weatherTileBtn" aria-label="Studio City Weather">
+      <span class="dw-icon" id="weatherTileIcon">🌤️</span>
+      <span class="dw-temp" id="weatherTileTemp">--°</span>
+      <span class="dw-sep">·</span>
+      <span class="dw-cond" id="weatherTileCond">Studio City</span>
     </button>
   </div>
 
-  <!-- Top-Right: Scenes & Lights Tile -->
+  <!-- Top-Right: Christmas Lights + Scenes & Lights Tiles -->
   <div class="floating-dock dock-tr">
+    <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Toggle Christmas Lights" title="Christmas Lights">
+      <span class="tile-icon">🎄</span>
+      <span class="tile-label" id="christmasLabel">Xmas</span>
+    </button>
     <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
       <span class="tile-icon">✦</span>
       <span class="tile-label" id="countTileText">5 on</span>

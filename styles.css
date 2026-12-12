@@ -74,47 +74,107 @@ html, body {
   cursor: pointer;
 }
 
-/* Borderless Text-Only Clock & Date Floating Directly Over the Driveway */
-.driveway-clock {
+/* Borderless Stylish Clock, Date & Live Weather Floating Over the Driveway */
+.driveway-hero {
   position: fixed;
   z-index: 18;
   transform: translate(-50%, -50%);
-  border: none;
-  background: transparent;
-  padding: 6px 10px;
-  text-align: center;
-  color: var(--clock-text);
-  font: inherit;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: opacity 0.28s ease, transform 0.18s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
 }
 
-.driveway-clock.hidden-zoom {
+.driveway-hero.hidden-zoom {
   opacity: 0;
   pointer-events: none;
 }
 
+.driveway-clock {
+  border: none;
+  background: transparent;
+  padding: 2px 8px;
+  text-align: center;
+  color: var(--clock-text);
+  font-family: "Outfit", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
 .driveway-clock:active {
-  transform: translate(-50%, -50%) scale(0.95);
+  transform: scale(0.96);
 }
 
 .clock-hero-time {
-  font-size: clamp(3.1rem, 10.4vw, 5.1rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.0;
+  font-family: "Outfit", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(3.15rem, 10.6vw, 5.2rem);
+  font-weight: 200;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 0.96;
   text-shadow: var(--clock-shadow);
   white-space: nowrap;
 }
 
 .clock-hero-date {
-  font-size: clamp(1.48rem, 4.4vw, 1.84rem);
-  font-weight: 600;
+  font-family: "Outfit", "Plus Jakarta Sans", sans-serif;
+  font-size: clamp(1.18rem, 3.6vw, 1.52rem);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
   color: var(--clock-sub);
-  margin-top: 6px;
+  margin-top: 8px;
   text-shadow: var(--clock-shadow);
   white-space: nowrap;
+}
+
+.driveway-weather {
+  border: none;
+  background: transparent;
+  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: "Outfit", "Plus Jakarta Sans", sans-serif;
+  font-size: clamp(1.05rem, 3.2vw, 1.34rem);
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  color: var(--clock-text);
+  text-shadow: var(--clock-shadow);
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+  transition: transform 0.16s ease, opacity 0.18s ease;
+}
+
+.driveway-weather:hover {
+  opacity: 0.88;
+}
+
+.driveway-weather:active {
+  transform: scale(0.95);
+}
+
+.dw-icon {
+  font-size: 1.15em;
+  line-height: 1;
+}
+
+.dw-temp {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-sep {
+  opacity: 0.55;
+}
+
+.dw-cond {
+  color: var(--clock-sub);
+  font-weight: 300;
 }
 
 /* Floating Rounded-Square Corner Docks */
@@ -158,6 +218,11 @@ html, body {
 
 .squircle-tile:hover { background: var(--surface-hover); transform: translateY(-1px); }
 .squircle-tile:active { transform: scale(0.94); }
+
+.squircle-tile.holiday-active {
+  border-color: rgba(255, 198, 92, 0.55);
+  box-shadow: var(--shadow), 0 0 18px rgba(255, 170, 68, 0.26);
+}
 .squircle-tile.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
 
 .tile-icon { font-size: 1.08rem; line-height: 1; }
