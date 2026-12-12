@@ -878,9 +878,60 @@ function drawScene() {
   drawRoundedRect(ctx, -4.65, -0.35, 4.10, 3.05, 0.10);
   ctx.fill();
 
-  // Window-mullion sunbeams
+  // Window-mullion sunbeams + warm sunlight bounce light (GI) inside sunlit rooms
   if (sunVisible && sunStrength > 0.03) {
     const beamLen = clamp(2.6 / Math.max(0.26, Math.tan(Math.max(8, elDeg) * Math.PI / 180)), 0.8, 4.0);
+    const bounceColor = mixRgb([255, 162, 86], [255, 222, 168], smoothstep(0, 24, elDeg));
+    const roomSunBounce = {};
+
+    for (const w of WINDOWS) {
+      const inward =
+        (w.side === "E" && rayX < -0.08) ||
+        (w.side === "W" && rayX >  0.08) ||
+        (w.side === "N" && rayY < -0.08) ||
+        (w.side === "S" && rayY >  0.08);
+      if (!inward) continue;
+      const rm = state.rooms.find(r => r.id === w.room);
+      if (!rm) continue;
+
+      // Accumulate warm GI bounce contribution weighted by window width & sun incidence
+      const winWidth = Math.hypot(w.x1 - w.x0, w.y1 - w.y0);
+      const incidence = (w.side === "E" || w.side === "W") ? Math.abs(rayX) : Math.abs(rayY);
+      const contrib = clamp(winWidth * 0.42 * incidence, 0.15, 0.95);
+      if (!roomSunBounce[rm.id]) roomSunBounce[rm.id] = { room: rm, weight: 0, wx: 0, wy: 0 };
+      roomSunBounce[rm.id].weight = Math.min(1.0, roomSunBounce[rm.id].weight + contrib);
+      roomSunBounce[rm.id].wx = 0.5 * (w.x0 + w.x1);
+      roomSunBounce[rm.id].wy = 0.5 * (w.y0 + w.y1);
+    }
+
+    // 1. Warm ambient bounce light filling each sunlit room
+    for (const key in roomSunBounce) {
+      const { room: rm, weight, wx, wy } = roomSunBounce[key];
+      const [rx0, ry0, rx1, ry1] = rm.rect;
+      const bAmt = weight * sunStrength;
+      const rcx = 0.5 * (rx0 + rx1), rcy = 0.5 * (ry0 + ry1);
+      const bRad = Math.hypot(rx1 - rx0, ry1 - ry0) * 0.68;
+      // Bounce center sits between the sunlit patch and the room center
+      const bx = lerp(wx + rayX * beamLen * 0.55, rcx, 0.45);
+      const by = lerp(wy + rayY * beamLen * 0.55, rcy, 0.45);
+
+      ctx.save();
+      ctx.beginPath(); ctx.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); ctx.clip();
+      ctx.globalCompositeOperation = "screen";
+      // Gentle room-wide warm GI lift
+      ctx.fillStyle = rgba(bounceColor, 0.14 * bAmt);
+      ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      // Soft radial bounce glow radiating from the sunlit floor patch
+      const bg = ctx.createRadialGradient(bx, by, 0.2, bx, by, bRad);
+      bg.addColorStop(0.0, rgba(bounceColor, 0.20 * bAmt));
+      bg.addColorStop(0.55, rgba(bounceColor, 0.08 * bAmt));
+      bg.addColorStop(1.0, rgba(bounceColor, 0));
+      ctx.fillStyle = bg;
+      ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      ctx.restore();
+    }
+
+    // 2. Crisp directional window-mullion sunbeams on top
     for (const w of WINDOWS) {
       const inward =
         (w.side === "E" && rayX < -0.08) ||
