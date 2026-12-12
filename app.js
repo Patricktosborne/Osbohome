@@ -1195,24 +1195,65 @@ function drawScene() {
       [226, 98, 255],  // Berry Magenta
     ];
 
-    // 1. Living Room Christmas Tree to the left of the fireplace (-0.78, -0.58)
+    // 1. Living Room Christmas Tree + Mantle & Piano Fairy Lights
     const tx = -0.78, ty = -0.58;
     const lr = state.rooms.find(r => r.id === "Living_Room");
     ctx.save();
     if (lr) {
       const [lx0, ly0, lx1, ly1] = lr.rect;
       ctx.beginPath(); ctx.rect(lx0, ly0, lx1 - lx0, ly1 - ly0); ctx.clip();
+
+      // Gentle warm holiday ambient bounce across the Living Room (tree + mantle + piano fairy lights)
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.fillStyle = rgba([255, 194, 118], 0.14 * cg * dayAtten);
+      ctx.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0);
+
+      // Cozy warm glow radiating from the Christmas tree
+      const treeGlow = ctx.createRadialGradient(tx, ty, 0.08, tx, ty, 2.75);
+      treeGlow.addColorStop(0.00, rgba([255, 200, 112], 0.62 * cg * dayAtten));
+      treeGlow.addColorStop(0.42, rgba([255, 156, 92], 0.28 * cg * dayAtten));
+      treeGlow.addColorStop(1.00, rgba([255, 130, 72], 0));
+      ctx.fillStyle = treeGlow;
+      ctx.beginPath(); ctx.arc(tx, ty, 2.75, 0, Math.PI * 2); ctx.fill();
+
+      // Warm glow radiating from the Fireplace Mantle fairy lights (-2.38, -0.94)
+      const mantleGlow = ctx.createRadialGradient(-2.38, -0.88, 0.08, -2.38, -0.55, 2.25);
+      mantleGlow.addColorStop(0.00, rgba([255, 212, 132], 0.48 * cg * dayAtten));
+      mantleGlow.addColorStop(0.45, rgba([255, 184, 102], 0.20 * cg * dayAtten));
+      mantleGlow.addColorStop(1.00, rgba([255, 160, 82], 0));
+      ctx.fillStyle = mantleGlow;
+      ctx.beginPath(); ctx.arc(-2.38, -0.55, 2.25, 0, Math.PI * 2); ctx.fill();
+
+      // Warm glow radiating from the Upright Piano fairy lights (0.52, 3.02)
+      const pianoGlow = ctx.createRadialGradient(0.52, 2.98, 0.08, 0.52, 2.65, 2.15);
+      pianoGlow.addColorStop(0.00, rgba([255, 212, 132], 0.46 * cg * dayAtten));
+      pianoGlow.addColorStop(0.45, rgba([255, 184, 102], 0.19 * cg * dayAtten));
+      pianoGlow.addColorStop(1.00, rgba([255, 160, 82], 0));
+      ctx.fillStyle = pianoGlow;
+      ctx.beginPath(); ctx.arc(0.52, 2.65, 2.15, 0, Math.PI * 2); ctx.fill();
+
+      // Delicate twinkling warm-gold fairy light bulbs on Fireplace Mantle & Piano
+      const drawFairyStrand = (x0, y0, x1, y1, count, phaseOff) => {
+        for (let i = 0; i < count; i++) {
+          const t = count > 1 ? i / (count - 1) : 0.5;
+          const fx = lerp(x0, x1, t);
+          const fy = lerp(y0, y1, t) + Math.sin(t * Math.PI * 3) * 0.04;
+          const tw = 0.65 + 0.35 * Math.sin(nowSec * 4.1 + i * 1.43 + phaseOff);
+          const fg = ctx.createRadialGradient(fx, fy, 0.01, fx, fy, 0.22);
+          fg.addColorStop(0, rgba([255, 224, 142], 0.88 * tw * cg));
+          fg.addColorStop(1, rgba([255, 190, 96], 0));
+          ctx.fillStyle = fg;
+          ctx.beginPath(); ctx.arc(fx, fy, 0.22, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = rgba([255, 246, 210], 0.96 * tw * cg);
+          ctx.beginPath(); ctx.arc(fx, fy, 0.036, 0, Math.PI * 2); ctx.fill();
+        }
+      };
+      drawFairyStrand(-3.20, -0.94, -1.55, -0.94, 9, 0.0); // Fireplace mantle
+      drawFairyStrand(-0.14,  3.02,  1.18,  3.02, 8, 2.4); // Upright piano
+      ctx.restore();
     }
-    // Cozy warm multicolored holiday floor glow around the tree
-    ctx.save();
-    ctx.globalCompositeOperation = "screen";
-    const treeGlow = ctx.createRadialGradient(tx, ty, 0.08, tx, ty, 2.35);
-    treeGlow.addColorStop(0.00, rgba([255, 198, 108], 0.56 * cg * dayAtten));
-    treeGlow.addColorStop(0.40, rgba([255, 150, 88], 0.24 * cg * dayAtten));
-    treeGlow.addColorStop(1.00, rgba([255, 130, 72], 0));
-    ctx.fillStyle = treeGlow;
-    ctx.beginPath(); ctx.arc(tx, ty, 2.35, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
 
     // Tree drop shadow
     ctx.fillStyle = `rgba(0, 0, 0, ${0.34 * cg})`;
