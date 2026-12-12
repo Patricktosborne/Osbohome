@@ -1,23 +1,25 @@
 /* ==========================================================================
-   Osbohome — Pure Vector 60 FPS Ray-Traced-Look Smart Lighting Map
-   - Simple blurred exterior (no pool) so the house floorplan pops razor-sharp
-   - Single-tap any room: instant smooth ON/OFF toggle
-   - Double-tap any room: opens list of individual lights + color/dim controls
-   - Top-left live Studio City weather + Large Clock & Date at top center
+   Osbohome — Pure Vector 60 FPS Smart Lighting Floorplan
+   - Smooth 60 FPS camera zoom into any room on double-tap
+   - Edit Mode inside a room: tap canvas to place lights, rename, delete, Save Latest
+   - Borderless Clock & Date anchored directly over the Driveway
+   - +20% Night Mode global lift for crisp, legible nighttime viewing
    ========================================================================== */
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
+const STORAGE_KEY = "osbohome_latest_config_v1";
 
-// Tightened world bounds centered on the house (pool removed -> bigger house on phone!)
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
 const WORLD_W = WORLD.maxX - WORLD.minX;
 const WORLD_H = WORLD.maxY - WORLD.minY;
 const MID_X = 0.5 * (WORLD.minX + WORLD.maxX);
 const MID_Y = 0.5 * (WORLD.minY + WORLD.maxY);
 
-// Every room contains named individual light fixtures (controlled on double-tap!)
-const ROOM_DEFS = [
+// Driveway center in world meters (for borderless Clock & Date placement)
+const DRIVEWAY_ANCHOR = { x: -9.85, y: -4.25 };
+
+const DEFAULT_ROOM_DEFS = [
   {
     id: "Primary_Bedroom", label: "Primary Bed", interior: true,
     rect: [-11.9, 3.05, -6.15, 7.50],
@@ -140,8 +142,8 @@ const ROOM_DEFS = [
     id: "Backyard_Patio", label: "Backyard Patio", interior: false,
     rect: [1.50, -0.36, 7.10, 7.45],
     fixtures: [
-      { id: "strings", name: "String Lights",  pts: [[4.3, 2.2, 5.2], [5.4, 4.9, 4.4]], on: true },
-      { id: "sconce",  name: "Patio Sconce",   pts: [[3.6, 0.2, 2.8]], on: true },
+      { id: "strings", name: "String Lights", pts: [[4.3, 2.2, 5.2], [5.4, 4.9, 4.4]], on: true },
+      { id: "sconce",  name: "Patio Sconce",  pts: [[3.6, 0.2, 2.8]], on: true },
     ],
     brightness: 0.90, hex: "#ffbe73",
   },
@@ -222,6 +224,42 @@ function getStudioCityDateLabel() {
   }
 }
 
+// Hydrate rooms from saved localStorage config if present
+function hydrateRooms(defs) {
+  let saved = null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) saved = JSON.parse(raw);
+  } catch {}
+
+  return defs.map(def => {
+    const ov = saved && saved[def.id];
+    const srcFixtures = (ov && Array.isArray(ov.fixtures)) ? ov.fixtures : def.fixtures;
+    const hex = (ov && ov.hex) ? ov.hex : def.hex;
+    const brightness = (ov && typeof ov.brightness === "number") ? ov.brightness : def.brightness;
+    const rgb = hexToRgb(hex);
+    const fixtures = srcFixtures.map(f => ({
+      id: f.id || `fx_${Math.random().toString(36).slice(2, 7)}`,
+      name: f.name || "Light",
+      pts: f.pts,
+      on: !!f.on,
+      curBright: f.on ? brightness : 0,
+    }));
+    const anyOn = fixtures.some(f => f.on);
+    return {
+      ...def,
+      hex,
+      brightness,
+      fixtures,
+      on: anyOn,
+      curBright: anyOn ? brightness : 0,
+      curR: rgb.r, curG: rgb.g, curB: rgb.b,
+      highlight: 0,
+      tapFlash: 0,
+    };
+  });
+}
+
 const initHour = getStudioCityNowHour();
 
 const state = {
@@ -230,49 +268,50 @@ const state = {
   themeMode: "auto",
   selectedId: null,
   openSheet: null,
+  editMode: false,
   playing: false,
   weather: {
     temp: null, feels: null, hi: null, lo: null, hum: null, wind: null,
     code: 0, desc: "Studio City, CA", icon: "🌤️", sunrise: "--:--", sunset: "--:--",
     cloudCover: 0.12, isRaining: false,
   },
-  rooms: ROOM_DEFS.map(r => {
-    const rgb = hexToRgb(r.hex);
-    const fixtures = r.fixtures.map(f => ({ ...f, curBright: f.on ? r.brightness : 0 }));
-    const anyOn = fixtures.some(f => f.on);
-    return {
-      ...r,
-      fixtures,
-      on: anyOn,
-      curBright: anyOn ? r.brightness : 0,
-      curR: rgb.r, curG: rgb.g, curB: rgb.b,
-      highlight: 0,
-      tapFlash: 0,
-    };
-  }),
+  rooms: hydrateRooms(DEFAULT_ROOM_DEFS),
 };
 
-const view = { vw: 1280, vh: 800, rotated: false, scale: 32, cx: 0, cy: 0 };
+// Smooth 60 FPS Camera State (overview -> smooth zoom into double-tapped room!)
+const cam = {
+  curX: MID_X, curY: MID_Y, curZoom: 1.0, curShiftY: 0,
+  tgtX: MID_X, tgtY: MID_Y, tgtZoom: 1.0, tgtShiftY: 0,
+};
+
+const view = { vw: 1280, vh: 800, rotated: false, baseScale: 32, cx: 0, cy: 0 };
 
 // DOM refs
 const canvas = document.getElementById("floorplanCanvas");
 const ctx = canvas.getContext("2d");
 const popoverScrim = document.getElementById("popoverScrim");
+const editToast = document.getElementById("editToast");
 
 const roomSheet = document.getElementById("roomSheet");
 const timeSheet = document.getElementById("timeSheet");
 const weatherSheet = document.getElementById("weatherSheet");
 const scenesSheet = document.getElementById("scenesSheet");
 
+const timeTileBtn = document.getElementById("timeTileBtn");
 const heroClock = document.getElementById("heroClock");
 const heroDate = document.getElementById("heroDate");
-const timeTileBtn = document.getElementById("timeTileBtn");
 const weatherTileBtn = document.getElementById("weatherTileBtn");
 const weatherTileIcon = document.getElementById("weatherTileIcon");
 const weatherTileTemp = document.getElementById("weatherTileTemp");
 const scenesTileBtn = document.getElementById("scenesTileBtn");
 const countTileText = document.getElementById("countTileText");
 const quickOffBtn = document.getElementById("quickOffBtn");
+
+const editModeBtn = document.getElementById("editModeBtn");
+const editToolbar = document.getElementById("editToolbar");
+const addLightBtn = document.getElementById("addLightBtn");
+const saveLatestBtn = document.getElementById("saveLatestBtn");
+const exportJsonBtn = document.getElementById("exportJsonBtn");
 
 const fixtureList = document.getElementById("fixtureList");
 const inspSwatch = document.getElementById("inspSwatch");
@@ -295,7 +334,7 @@ const pauseIcon = document.getElementById("pauseIcon");
 const roomsList = document.getElementById("roomsList");
 
 // --------------------------------------------------------------------------
-// Math, Color & NOAA Solar Helpers
+// Math, Color & Solar Helpers
 // --------------------------------------------------------------------------
 function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -437,7 +476,7 @@ function syncWeatherUI() {
 }
 
 // --------------------------------------------------------------------------
-// Viewport & Transforms
+// Viewport, Camera Zoom & World <-> Screen Transforms
 // --------------------------------------------------------------------------
 function updateViewport() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -449,24 +488,79 @@ function updateViewport() {
   const rotated = vh > vw * 1.05;
   const effW = rotated ? WORLD_H : WORLD_W;
   const effH = rotated ? WORLD_W : WORLD_H;
-  // Leave clean top breathing room for the large clock & date on portrait phone
-  const topReserve = rotated ? 76 : 56;
-  const availH = Math.max(240, vh - topReserve);
-  const scale = Math.min((vw * 0.92) / effW, (availH * 0.92) / effH);
-  Object.assign(view, { vw, vh, rotated, scale, cx: vw * 0.5, cy: topReserve + availH * 0.5 });
+  const baseScale = Math.min((vw * 0.92) / effW, (vh * 0.92) / effH);
+  Object.assign(view, { vw, vh, rotated, baseScale, cx: vw * 0.5, cy: vh * 0.5 });
+  positionDrivewayClock();
 }
 
 function applyWorldTransform(c) {
-  c.translate(view.cx, view.cy);
+  const s = view.baseScale * cam.curZoom;
+  c.translate(view.cx, view.cy + cam.curShiftY);
   if (view.rotated) c.rotate(Math.PI / 2);
-  c.scale(view.scale, -view.scale);
-  c.translate(-MID_X, -MID_Y);
+  c.scale(s, -s);
+  c.translate(-cam.curX, -cam.curY);
+}
+
+function worldToScreen(wx, wy, useOverview = false) {
+  const s = view.baseScale * (useOverview ? 1.0 : cam.curZoom);
+  const cx = useOverview ? MID_X : cam.curX;
+  const cy = useOverview ? MID_Y : cam.curY;
+  const syOff = useOverview ? 0 : cam.curShiftY;
+  let dx = (wx - cx) * s;
+  let dy = -(wy - cy) * s;
+  if (view.rotated) {
+    const rx = -dy;
+    const ry = dx;
+    dx = rx; dy = ry;
+  }
+  return { x: view.cx + dx, y: view.cy + syOff + dy };
 }
 
 function screenToWorld(sx, sy) {
-  let dx = sx - view.cx, dy = sy - view.cy;
-  if (view.rotated) { const nx = dy, ny = -dx; dx = nx; dy = ny; }
-  return { wx: dx / view.scale + MID_X, wy: -dy / view.scale + MID_Y };
+  const s = view.baseScale * cam.curZoom;
+  let dx = sx - view.cx;
+  let dy = sy - (view.cy + cam.curShiftY);
+  if (view.rotated) {
+    const nx = dy;
+    const ny = -dx;
+    dx = nx; dy = ny;
+  }
+  return { wx: dx / s + cam.curX, wy: -dy / s + cam.curY };
+}
+
+function positionDrivewayClock() {
+  // Position borderless Clock & Date right over the Driveway!
+  const pt = worldToScreen(DRIVEWAY_ANCHOR.x, DRIVEWAY_ANCHOR.y, true);
+  // Keep cleanly inside safe viewport edges
+  const x = clamp(pt.x, 86, view.vw - 86);
+  const y = clamp(pt.y, 74, view.vh - 64);
+  timeTileBtn.style.left = `${x}px`;
+  timeTileBtn.style.top = `${y}px`;
+}
+
+function zoomToRoom(room) {
+  if (!room) {
+    cam.tgtX = MID_X;
+    cam.tgtY = MID_Y;
+    cam.tgtZoom = 1.0;
+    cam.tgtShiftY = 0;
+    timeTileBtn.classList.remove("hidden-zoom");
+    return;
+  }
+  const [x0, y0, x1, y1] = room.rect;
+  const rw = x1 - x0;
+  const rh = y1 - y0;
+  const effW = view.rotated ? rh : rw;
+  const effH = view.rotated ? rw : rh;
+  // Fit room cleanly in upper ~44% of screen so floating Room Sheet never covers it!
+  const availW = view.vw * 0.80;
+  const availH = view.vh * 0.42;
+  const targetScale = Math.min(availW / effW, availH / effH);
+  cam.tgtX = 0.5 * (x0 + x1);
+  cam.tgtY = 0.5 * (y0 + y1);
+  cam.tgtZoom = clamp(targetScale / view.baseScale, 1.55, 3.2);
+  cam.tgtShiftY = -view.vh * 0.22; // Lift zoomed room into upper half above sheet!
+  timeTileBtn.classList.add("hidden-zoom");
 }
 
 function drawRoundedRect(c, x, y, w, h, r) {
@@ -479,7 +573,7 @@ function drawRoundedRect(c, x, y, w, h, r) {
   c.closePath();
 }
 
-function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.68, alpha = 0.40) {
+function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.68, alpha = 0.36) {
   const w = x1 - x0, h = y1 - y0;
   const d = Math.min(depth, w * 0.35, h * 0.35);
 
@@ -501,19 +595,20 @@ function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.68, alpha = 0.40)
 }
 
 // ==========================================================================
-// 60 FPS RENDERER: BLURRED SIMPLE EXTERIOR + RAZOR-SHARP RAY-TRACED HOUSE
+// 60 FPS RENDERER (+20% Night Mode Lift + Blurred Exterior + Ray-Traced House)
 // ==========================================================================
-function drawScene(timeSec) {
+function drawScene() {
   const { elDeg, azDeg } = computeSun(state.displayHour);
   const dayFac = smoothstep(-4, 18, elDeg);
   const goldenFac = smoothstep(-4, 4, elDeg) * (1 - smoothstep(10, 26, elDeg));
   const cloudDim = 1 - state.weather.cloudCover * 0.32;
 
-  const bgNight = [9, 13, 21];
+  // +20% Night Mode Global Lift (lifted night values so nothing gets too dark!)
+  const bgNight = [42, 48, 62];
   const bgDay   = [212, 212, 208];
-  const bgGold  = [56, 38, 42];
+  const bgGold  = [78, 56, 62];
   let yardBg = mixRgb(bgNight, bgDay, dayFac);
-  yardBg = mixRgb(yardBg, bgGold, goldenFac * 0.45);
+  yardBg = mixRgb(yardBg, bgGold, goldenFac * 0.42);
 
   const azRad = azDeg * Math.PI / 180;
   const rayX = -Math.sin(azRad);
@@ -523,40 +618,34 @@ function drawScene(timeSec) {
   const shadowLen = sunVisible ? clamp(2.8 / Math.max(0.22, Math.tan(Math.max(4, elDeg) * Math.PI / 180)), 0.7, 7.2) : 0;
   const sunColor = mixRgb([255, 136, 58], [255, 245, 224], smoothstep(0, 24, elDeg));
 
-  // Fill entire viewport with 50% dimmed backdrop
-  ctx.fillStyle = rgba(yardBg.map(v => v * 0.46), 1);
+  ctx.fillStyle = rgba(yardBg.map(v => v * 0.54), 1);
   ctx.fillRect(0, 0, view.vw, view.vh);
 
   // =========================================================================
-  // PASS 1: SIMPLE, SOFTLY BLURRED EXTERIOR (NO POOL, ZERO CLUTTER!)
+  // PASS 1: SIMPLE BLURRED EXTERIOR (NO POOL, +20% NIGHT LIFT)
   // =========================================================================
   ctx.save();
   ctx.filter = "blur(8px)";
   applyWorldTransform(ctx);
 
-  const extMul = 0.48;
-  const yardLawn = mixRgb([12, 18, 17], [108, 120, 108], dayFac).map(v => v * extMul);
-  const concrete = mixRgb([20, 24, 32], [170, 170, 166], dayFac).map(v => v * extMul);
-  const woodDeck = mixRgb([18, 17, 22], [108, 104, 100], dayFac).map(v => v * extMul);
+  const extMul = 0.54;
+  const yardLawn = mixRgb([36, 46, 44], [110, 122, 110], dayFac).map(v => v * extMul);
+  const concrete = mixRgb([52, 58, 70], [172, 172, 168], dayFac).map(v => v * extMul);
+  const woodDeck = mixRgb([44, 42, 50], [110, 106, 102], dayFac).map(v => v * extMul);
 
-  // Simple soft lawn field
   ctx.fillStyle = rgba(yardLawn, 1);
-  ctx.fillRect(-16, -10, 32, 22);
+  ctx.fillRect(-18, -12, 36, 26);
 
-  // Simple soft driveway & porch
   ctx.fillStyle = rgba(concrete, 1);
-  ctx.fillRect(-16, -7.15, 9.85, 5.75);
-  ctx.fillRect(-8.30, -1.32, 2.15, 2.40);
-
-  // Simple backyard patio & deck (no pool, no clutter)
-  ctx.fillRect(1.50, -1.20, 2.04, 4.78);
+  ctx.fillRect(-18, -7.15, 11.85, 5.75);  // Driveway
+  ctx.fillRect(-8.30, -1.32, 2.15, 2.40); // Front porch
+  ctx.fillRect(1.50, -1.20, 2.04, 4.78);  // Backyard concrete alcove
   ctx.fillStyle = rgba(woodDeck, 1);
-  ctx.fillRect(3.54, -0.36, 3.65, 7.80);
+  ctx.fillRect(3.54, -0.36, 3.65, 7.80);  // Backyard wood deck
 
-  // Soft cast shadow of the house across the blurred exterior
   if (sunVisible && sunStrength > 0.02) {
     ctx.save();
-    ctx.fillStyle = `rgba(2, 5, 10, ${0.38 * sunStrength})`;
+    ctx.fillStyle = `rgba(4, 8, 16, ${0.36 * sunStrength})`;
     ctx.translate(rayX * shadowLen * 0.46, rayY * shadowLen * 0.46);
     ctx.fillRect(-11.9, 3.05, 15.4, 4.45);
     ctx.fillRect(-8.10, -7.05, 11.6, 10.63);
@@ -564,7 +653,6 @@ function drawScene(timeSec) {
     ctx.restore();
   }
 
-  // Outdoor lights (Front Porch & Backyard Patio) glowing softly onto the blurred yard
   for (const r of state.rooms) {
     if (r.interior || r.curBright <= 0.004) continue;
     const col = [r.curR, r.curG, r.curB];
@@ -583,26 +671,27 @@ function drawScene(timeSec) {
     }
     ctx.restore();
   }
-  ctx.restore(); // End blurred exterior pass!
+  ctx.restore();
 
   // =========================================================================
-  // PASS 2: RAZOR-SHARP RAY-TRACED HOUSE FLOORPLAN ON TOP
+  // PASS 2: RAZOR-SHARP RAY-TRACED HOUSE FLOORPLAN (+20% NIGHT LIFT!)
   // =========================================================================
   ctx.save();
   ctx.filter = "none";
   applyWorldTransform(ctx);
 
-  const floorBase = mixRgb([22, 26, 36], [118, 122, 128], dayFac * 0.58);
+  // Lifted night interior base: [56, 62, 76] (~20% brighter than before!) -> [124, 128, 134] day
+  const floorBase = mixRgb([56, 62, 76], [124, 128, 134], dayFac * 0.65);
   for (const r of state.rooms) {
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
     ctx.fillStyle = rgba(floorBase, 1);
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    drawRoomAmbientOcclusion(ctx, x0, y0, x1, y1, 0.72, 0.36 + 0.10 * dayFac);
+    drawRoomAmbientOcclusion(ctx, x0, y0, x1, y1, 0.72, 0.30 + 0.10 * dayFac);
   }
 
-  // Living Room neutral matte area rug
-  ctx.fillStyle = rgba(mixRgb([28, 33, 44], [134, 137, 142], dayFac * 0.58), 0.82);
+  // Living Room area rug
+  ctx.fillStyle = rgba(mixRgb([64, 71, 86], [138, 141, 146], dayFac * 0.65), 0.84);
   drawRoundedRect(ctx, -4.65, -0.35, 4.10, 3.05, 0.10);
   ctx.fill();
 
@@ -649,16 +738,16 @@ function drawScene(timeSec) {
     }
   }
 
-  // Soft directional furniture shadows + clay furniture
-  const furnFill = mixRgb([34, 40, 52], [150, 152, 156], dayFac * 0.58);
-  const furnTop  = mixRgb([46, 52, 66], [166, 168, 172], dayFac * 0.58);
-  const furnEdge = mixRgb([18, 22, 30], [92, 95, 102], dayFac * 0.58);
+  // Soft directional furniture shadows + clay furniture (+20% night lift!)
+  const furnFill = mixRgb([70, 77, 92], [152, 154, 158], dayFac * 0.65);
+  const furnTop  = mixRgb([84, 92, 108], [168, 170, 174], dayFac * 0.65);
+  const furnEdge = mixRgb([36, 42, 54], [94, 98, 106], dayFac * 0.65);
 
   for (const f of FURNITURE) {
     const rm = state.rooms.find(r => r.id === f.room);
     const fcx = f.x + f.w * 0.5, fcy = f.y + f.h * 0.5;
     let shx = rayX * 0.22 * f.z, shy = rayY * 0.22 * f.z;
-    if (rm && rm.curBright > 0.15 && rm.fixtures.length > 0) {
+    if (rm && rm.curBright > 0.15 && rm.fixtures.length > 0 && rm.fixtures[0].pts.length > 0) {
       const [lx, ly] = rm.fixtures[0].pts[0];
       const vx = fcx - lx, vy = fcy - ly;
       const dist = Math.max(0.4, Math.hypot(vx, vy));
@@ -666,10 +755,10 @@ function drawScene(timeSec) {
     }
 
     ctx.save();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.18 + 0.14 * (rm ? rm.curBright : 0)})`;
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.16 + 0.14 * (rm ? rm.curBright : 0)})`;
     drawRoundedRect(ctx, f.x + shx * 1.15 - 0.06, f.y + shy * 1.15 - 0.06, f.w + 0.12, f.h + 0.12, f.r + 0.06);
     ctx.fill();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.26 + 0.14 * (rm ? rm.curBright : 0)})`;
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.24 + 0.14 * (rm ? rm.curBright : 0)})`;
     drawRoundedRect(ctx, f.x + shx * 0.55 - 0.02, f.y + shy * 0.55 - 0.02, f.w + 0.04, f.h + 0.04, f.r + 0.02);
     ctx.fill();
 
@@ -681,9 +770,8 @@ function drawScene(timeSec) {
     ctx.restore();
   }
 
-  // Dining Room round table & 4 chairs
   const drawRoundFurn = (cx, cy, rad) => {
-    ctx.fillStyle = "rgba(0,0,0,0.26)";
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
     ctx.beginPath(); ctx.arc(cx + 0.06, cy - 0.06, rad + 0.06, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = rgba(furnTop, 1);
     ctx.strokeStyle = rgba(furnEdge, 0.55); ctx.lineWidth = 0.04;
@@ -695,7 +783,7 @@ function drawScene(timeSec) {
   }
   drawRoundFurn(1.70, -3.50, 0.82);
 
-  // Per-Fixture Smooth Additive Interior Lighting (Zero wall leakage!)
+  // Per-Fixture Smooth Additive Interior Lighting
   for (const r of state.rooms) {
     if (!r.interior || r.curBright <= 0.004) continue;
     const [x0, y0, x1, y1] = r.rect;
@@ -750,8 +838,8 @@ function drawScene(timeSec) {
   }
 
   // 3D Beveled Architectural Cut-Walls & Window Glazing
-  const wallDark = mixRgb([10, 14, 22], [28, 32, 40], dayFac);
-  const wallRim  = mixRgb([34, 42, 56], [78, 84, 96], dayFac);
+  const wallDark = mixRgb([18, 22, 32], [28, 32, 40], dayFac);
+  const wallRim  = mixRgb([56, 66, 84], [82, 88, 100], dayFac);
   ctx.strokeStyle = rgba(wallDark, 1);
   ctx.lineWidth = 0.22; ctx.lineJoin = "miter";
   for (const r of state.rooms) {
@@ -759,25 +847,25 @@ function drawScene(timeSec) {
     const [x0, y0, x1, y1] = r.rect;
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
   }
-  ctx.strokeStyle = rgba(wallRim, 0.55);
+  ctx.strokeStyle = rgba(wallRim, 0.58);
   ctx.lineWidth = 0.04;
   for (const r of state.rooms) {
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
   }
-  ctx.strokeStyle = rgba(floorBase, 0.9);
+  ctx.strokeStyle = rgba(floorBase, 0.92);
   ctx.lineWidth = 0.24;
   for (const p of PORTALS) {
     ctx.beginPath(); ctx.moveTo(p.x0, p.y0); ctx.lineTo(p.x1, p.y1); ctx.stroke();
   }
-  ctx.strokeStyle = rgba(mixRgb([110, 155, 200], [235, 246, 255], dayFac), 0.92);
+  ctx.strokeStyle = rgba(mixRgb([130, 175, 218], [235, 246, 255], dayFac), 0.92);
   ctx.lineWidth = 0.11;
   for (const w of WINDOWS) {
     ctx.beginPath(); ctx.moveTo(w.x0, w.y0); ctx.lineTo(w.x1, w.y1); ctx.stroke();
   }
 
-  // Subtle highlight ring ONLY on double-tap selection or brief single-tap feedback pulse!
+  // Highlight ring on zoomed room or brief single-tap flash
   for (const r of state.rooms) {
     const vis = Math.max(r.highlight, r.tapFlash * 0.65);
     if (vis <= 0.01) continue;
@@ -785,30 +873,49 @@ function drawScene(timeSec) {
     const col = r.on ? [r.curR, r.curG, r.curB] : [220, 226, 240];
     ctx.save();
     ctx.strokeStyle = rgba(col, 0.85 * vis);
-    ctx.lineWidth = 0.12;
-    drawRoundedRect(ctx, x0 + 0.10, y0 + 0.10, x1 - x0 - 0.20, y1 - y0 - 0.20, 0.18);
+    ctx.lineWidth = 0.10;
+    drawRoundedRect(ctx, x0 + 0.08, y0 + 0.08, x1 - x0 - 0.16, y1 - y0 - 0.16, 0.16);
     ctx.stroke();
+
+    // While in Edit Mode inside this zoomed room, draw subtle fixture pins!
+    if (state.editMode && state.selectedId === r.id) {
+      for (const f of r.fixtures) {
+        for (const [lx, ly] of f.pts) {
+          ctx.fillStyle = "rgba(14, 18, 28, 0.85)";
+          ctx.beginPath(); ctx.arc(lx, ly, 0.22, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = f.on ? rgba(col, 1) : "#8a94a8";
+          ctx.beginPath(); ctx.arc(lx, ly, 0.11, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
     ctx.restore();
   }
 
   ctx.restore();
 
-  // Subtle filmic vignette
-  const vig = ctx.createRadialGradient(view.cx, view.cy, Math.min(view.vw, view.vh) * 0.34, view.cx, view.cy, Math.max(view.vw, view.vh) * 0.80);
+  // Gentle vignette (lighter at night so +20% lift stays crisp!)
+  const vig = ctx.createRadialGradient(view.cx, view.cy, Math.min(view.vw, view.vh) * 0.36, view.cx, view.cy, Math.max(view.vw, view.vh) * 0.84);
   vig.addColorStop(0, "rgba(0,0,0,0)");
-  vig.addColorStop(1, "rgba(0,0,0,0.24)");
+  vig.addColorStop(1, `rgba(0,0,0,${0.14 + 0.08 * dayFac})`);
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, view.vw, view.vh);
 }
 
 // --------------------------------------------------------------------------
-// 60 FPS Animation Loop
+// 60 FPS Animation Loop (Smooth Camera Zoom + Sun + Lights!)
 // --------------------------------------------------------------------------
 let lastFrameMs = performance.now();
 
 function animate(nowMs) {
   const dt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
   lastFrameMs = nowMs;
+
+  // Smooth camera zoom & pan easing!
+  const ck = Math.min(1, dt * 7.5);
+  cam.curX = lerp(cam.curX, cam.tgtX, ck);
+  cam.curY = lerp(cam.curY, cam.tgtY, ck);
+  cam.curZoom = lerp(cam.curZoom, cam.tgtZoom, ck);
+  cam.curShiftY = lerp(cam.curShiftY, cam.tgtShiftY, ck);
 
   if (state.playing) {
     state.targetHour = (state.targetHour + dt * 1.45) % 24;
@@ -844,12 +951,12 @@ function animate(nowMs) {
     r.tapFlash = Math.max(0, r.tapFlash - dt * 3.2);
   }
 
-  drawScene(nowMs / 1000);
+  drawScene();
   requestAnimationFrame(animate);
 }
 
 // --------------------------------------------------------------------------
-// Single-Tap (Instant Toggle ON/OFF) vs Double-Tap (Open Room Lights Sheet!)
+// Single-Tap Toggle, Double-Tap Smooth Zoom, and Edit-Mode Light Placement!
 // --------------------------------------------------------------------------
 let lastTapTime = 0;
 let lastTapRoomId = null;
@@ -861,9 +968,39 @@ function setRoomAllFixtures(room, on) {
   room.fixtures.forEach(f => { f.on = on; });
 }
 
+function addFixtureToRoom(room, wx, wy) {
+  const n = room.fixtures.length + 1;
+  const newFix = {
+    id: `custom_${Date.now().toString(36)}`,
+    name: `Light ${n}`,
+    pts: [[Number(wx.toFixed(2)), Number(wy.toFixed(2)), 2.8]],
+    on: true,
+    curBright: 0,
+  };
+  room.fixtures.push(newFix);
+  room.on = true;
+  if (room.brightness < 0.15) room.brightness = 0.85;
+  syncUI();
+}
+
 canvas.addEventListener("click", (e) => {
   const rect = canvas.getBoundingClientRect();
   const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+
+  // If currently in Edit Mode inside a zoomed room: tapping inside that room drops a new light!
+  if (state.openSheet === "room" && state.editMode && state.selectedId) {
+    const sel = getSelectedRoom();
+    const [x0, y0, x1, y1] = sel.rect;
+    if (wx >= x0 && wx <= x1 && wy >= y0 && wy <= y1) {
+      addFixtureToRoom(sel, wx, wy);
+      return;
+    } else {
+      // Tapping outside the room closes edit mode & zooms out
+      setOpenSheet(null);
+      return;
+    }
+  }
+
   const hit =
     state.rooms.find(r => r.interior && wx >= r.rect[0] && wx <= r.rect[2] && wy >= r.rect[1] && wy <= r.rect[3]) ||
     state.rooms.find(r => !r.interior && wx >= r.rect[0] && wx <= r.rect[2] && wy >= r.rect[1] && wy <= r.rect[3]);
@@ -875,20 +1012,21 @@ canvas.addEventListener("click", (e) => {
 
   const now = performance.now();
   if (lastTapRoomId === hit.id && (now - lastTapTime) < 280) {
-    // DOUBLE TAP -> Cancel pending single-tap toggle & open individual lights list!
+    // DOUBLE TAP -> Smoothly zoom into room & open individual lights sheet!
     clearTimeout(singleTapTimer);
     lastTapTime = 0;
     lastTapRoomId = null;
     state.selectedId = hit.id;
+    state.editMode = false;
     syncUI();
     setOpenSheet("room");
+    zoomToRoom(hit);
   } else {
-    // Wait 250ms to distinguish single tap from double tap
     lastTapTime = now;
     lastTapRoomId = hit.id;
     clearTimeout(singleTapTimer);
     singleTapTimer = setTimeout(() => {
-      // SINGLE TAP -> Smoothly toggle room ON/OFF!
+      // SINGLE TAP -> Instant smooth ON/OFF toggle!
       const turnOn = !hit.fixtures.some(f => f.on);
       setRoomAllFixtures(hit, turnOn);
       hit.tapFlash = 1.0;
@@ -898,18 +1036,85 @@ canvas.addEventListener("click", (e) => {
 });
 
 // --------------------------------------------------------------------------
-// Popover Sheets & UI Sync
+// Save Latest Config (localStorage + JSON Export + Auto-Load lights-config.json)
 // --------------------------------------------------------------------------
+function buildConfigPayload() {
+  const payload = {};
+  for (const r of state.rooms) {
+    payload[r.id] = {
+      brightness: Number(r.brightness.toFixed(2)),
+      hex: r.hex,
+      fixtures: r.fixtures.map(f => ({ id: f.id, name: f.name, pts: f.pts, on: f.on })),
+    };
+  }
+  return payload;
+}
+
+function saveLatestConfig() {
+  const payload = buildConfigPayload();
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {}
+  saveLatestBtn.textContent = "✓ Saved!";
+  setTimeout(() => { saveLatestBtn.textContent = "💾 Save Latest"; }, 1400);
+}
+
+function exportConfigJson() {
+  const payload = buildConfigPayload();
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "lights-config.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// Also check for an optional lights-config.json in the repo root (if no localStorage override)
+async function tryLoadRepoConfig() {
+  if (localStorage.getItem(STORAGE_KEY)) return;
+  try {
+    const res = await fetch("lights-config.json");
+    if (!res.ok) return;
+    const saved = await res.json();
+    for (const r of state.rooms) {
+      const ov = saved[r.id];
+      if (!ov) continue;
+      if (ov.hex) r.hex = ov.hex;
+      if (typeof ov.brightness === "number") r.brightness = ov.brightness;
+      if (Array.isArray(ov.fixtures)) {
+        r.fixtures = ov.fixtures.map(f => ({ ...f, curBright: f.on ? r.brightness : 0 }));
+      }
+    }
+    syncUI();
+  } catch {}
+}
+
+// --------------------------------------------------------------------------
+// Popover Sheets & Edit Mode UI
+// --------------------------------------------------------------------------
+function setEditMode(enabled) {
+  state.editMode = enabled;
+  editModeBtn.classList.toggle("active", enabled);
+  editModeBtn.textContent = enabled ? "✓ Done" : "✎ Edit";
+  editToolbar.classList.toggle("open", enabled);
+  editToast.classList.toggle("show", enabled && state.openSheet === "room");
+  popoverScrim.classList.toggle("passthrough", enabled && state.openSheet === "room");
+  if (state.selectedId) renderFixtureList(getSelectedRoom());
+}
+
 function setOpenSheet(which) {
   state.openSheet = which;
-  if (which !== "room") state.selectedId = null;
+  if (which !== "room") {
+    state.selectedId = null;
+    setEditMode(false);
+    zoomToRoom(null);
+  }
   roomSheet.classList.toggle("open", which === "room");
   timeSheet.classList.toggle("open", which === "time");
   weatherSheet.classList.toggle("open", which === "weather");
   scenesSheet.classList.toggle("open", which === "scenes");
   popoverScrim.classList.toggle("open", which !== null);
 
-  timeTileBtn.classList.toggle("active", which === "time");
   weatherTileBtn.classList.toggle("active", which === "weather");
   scenesTileBtn.classList.toggle("active", which === "scenes");
 }
@@ -920,6 +1125,17 @@ document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click
 timeTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "time" ? null : "time"));
 weatherTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "weather" ? null : "weather"));
 scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "scenes" ? null : "scenes"));
+
+editModeBtn.addEventListener("click", () => setEditMode(!state.editMode));
+addLightBtn.addEventListener("click", () => {
+  const sel = getSelectedRoom();
+  const [x0, y0, x1, y1] = sel.rect;
+  const rx = lerp(x0 + 0.5, x1 - 0.5, 0.35 + Math.random() * 0.3);
+  const ry = lerp(y0 + 0.5, y1 - 0.5, 0.35 + Math.random() * 0.3);
+  addFixtureToRoom(sel, rx, ry);
+});
+saveLatestBtn.addEventListener("click", saveLatestConfig);
+exportJsonBtn.addEventListener("click", exportConfigJson);
 
 quickOffBtn.addEventListener("click", () => {
   const anyOn = state.rooms.some(r => r.fixtures.some(f => f.on));
@@ -946,7 +1162,7 @@ function syncTimeDisplays() {
   timeSlider.value = state.displayHour;
   heroClock.textContent = tStr;
   timeClock.textContent = tStr;
-  heroDate.textContent = `${getStudioCityDateLabel()} · Studio City`;
+  heroDate.textContent = getStudioCityDateLabel();
   const phase = elDeg < -4 ? "Night" : (elDeg < 4 ? "Twilight" : (elDeg < 16 ? "Golden Hour" : "Daylight"));
   timePhase.textContent = `${phase} · El ${Math.round(elDeg)}° Az ${Math.round(azDeg)}°`;
   updateThemeFromSun();
@@ -954,23 +1170,49 @@ function syncTimeDisplays() {
 
 function renderFixtureList(room) {
   fixtureList.innerHTML = "";
-  for (const f of room.fixtures) {
+  for (let i = 0; i < room.fixtures.length; i++) {
+    const f = room.fixtures[i];
     const row = document.createElement("div");
     row.className = "fixture-row";
-    row.innerHTML = `
-      <span class="fixture-name">${f.name}</span>
-      <label class="switch">
-        <input type="checkbox" ${f.on ? "checked" : ""} />
-        <span class="switch-slider"></span>
-      </label>
-    `;
-    const cb = row.querySelector("input");
-    cb.addEventListener("change", () => {
-      f.on = cb.checked;
-      room.on = room.fixtures.some(fx => fx.on);
-      if (room.on && room.brightness < 0.15) room.brightness = 0.85;
-      syncUI();
-    });
+    if (state.editMode) {
+      row.innerHTML = `
+        <input class="fixture-input" type="text" value="${f.name.replace(/"/g, "&quot;")}" aria-label="Light name" />
+        <label class="switch">
+          <input type="checkbox" ${f.on ? "checked" : ""} />
+          <span class="switch-slider"></span>
+        </label>
+        <button class="del-btn" title="Remove light" aria-label="Remove light">✕</button>
+      `;
+      const inp = row.querySelector(".fixture-input");
+      inp.addEventListener("input", () => { f.name = inp.value; });
+      const cb = row.querySelector("input[type='checkbox']");
+      cb.addEventListener("change", () => {
+        f.on = cb.checked;
+        room.on = room.fixtures.some(fx => fx.on);
+        syncUI();
+      });
+      const del = row.querySelector(".del-btn");
+      del.addEventListener("click", () => {
+        room.fixtures.splice(i, 1);
+        room.on = room.fixtures.some(fx => fx.on);
+        syncUI();
+      });
+    } else {
+      row.innerHTML = `
+        <span class="fixture-name">${f.name}</span>
+        <label class="switch">
+          <input type="checkbox" ${f.on ? "checked" : ""} />
+          <span class="switch-slider"></span>
+        </label>
+      `;
+      const cb = row.querySelector("input[type='checkbox']");
+      cb.addEventListener("change", () => {
+        f.on = cb.checked;
+        room.on = room.fixtures.some(fx => fx.on);
+        if (room.on && room.brightness < 0.15) room.brightness = 0.85;
+        syncUI();
+      });
+    }
     fixtureList.appendChild(row);
   }
 }
@@ -1036,6 +1278,7 @@ function buildRoomsList() {
       state.selectedId = r.id;
       syncUI();
       setOpenSheet("room");
+      zoomToRoom(r);
     });
     const cb = row.querySelector("input[type='checkbox']");
     cb.addEventListener("change", () => {
@@ -1169,6 +1412,7 @@ window.addEventListener("orientationchange", updateViewport);
 buildRoomsList();
 updateViewport();
 syncUI();
+tryLoadRepoConfig();
 fetchStudioCityWeather();
 setInterval(fetchStudioCityWeather, 15 * 60 * 1000);
 requestAnimationFrame(animate);

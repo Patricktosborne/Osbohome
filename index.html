@@ -12,24 +12,22 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Full-Viewport Vector Floorplan (Blurred simple exterior + razor-sharp ray-traced interior) -->
+  <!-- Full-Viewport Vector Floorplan -->
   <div class="stage" id="stage">
     <canvas id="floorplanCanvas"></canvas>
   </div>
+
+  <!-- Borderless Floating Clock & Date positioned dynamically over the Driveway -->
+  <button class="driveway-clock" id="timeTileBtn" aria-label="Time &amp; Sun Controls">
+    <div class="clock-hero-time" id="heroClock">1:40 PM</div>
+    <div class="clock-hero-date" id="heroDate">Sat, Dec 12</div>
+  </button>
 
   <!-- Top-Left: Live Studio City Weather Tile -->
   <div class="floating-dock dock-tl">
     <button class="squircle-tile weather-tile" id="weatherTileBtn" aria-label="Studio City Weather">
       <span class="tile-icon" id="weatherTileIcon">🌤️</span>
       <span class="tile-label" id="weatherTileTemp">--°</span>
-    </button>
-  </div>
-
-  <!-- Top-Center: Large Clock & Date (tap to open Time & Sun Scrubber) -->
-  <div class="floating-clock-wrap">
-    <button class="clock-hero" id="timeTileBtn" aria-label="Time &amp; Sun Controls">
-      <div class="clock-hero-time" id="heroClock">1:29 PM</div>
-      <div class="clock-hero-date" id="heroDate">Sat, Dec 12 · Studio City</div>
     </button>
   </div>
 
@@ -48,10 +46,13 @@
     </button>
   </div>
 
-  <!-- Backdrop Scrim -->
+  <!-- Subtle Edit Mode Banner (shown only while editing lights in a zoomed room) -->
+  <div class="edit-toast" id="editToast">Tap inside room to place a new light</div>
+
+  <!-- Backdrop Scrim (non-blocking during Edit Mode so user can tap room canvas) -->
   <div class="popover-scrim" id="popoverScrim"></div>
 
-  <!-- On-Demand Room Lights Sheet (Opened via DOUBLE-TAP on any room) -->
+  <!-- On-Demand Room Lights Sheet (Opened via DOUBLE-TAP -> smoothly zooms into room!) -->
   <section class="floating-sheet" id="roomSheet" aria-hidden="true">
     <div class="sheet-header">
       <div class="sheet-title-row">
@@ -62,12 +63,20 @@
         </div>
       </div>
       <div class="sheet-header-right">
+        <button class="mini-btn" id="editModeBtn" title="Add or rename lights in this room">✎ Edit</button>
         <label class="switch" aria-label="Toggle all lights in room">
           <input type="checkbox" id="inspToggle" />
           <span class="switch-slider"></span>
         </label>
         <button class="close-btn" data-close aria-label="Close">✕</button>
       </div>
+    </div>
+
+    <!-- Edit Mode Action Bar (hidden unless Edit Mode is toggled ON) -->
+    <div class="edit-toolbar" id="editToolbar">
+      <button class="mini-btn accent-btn" id="addLightBtn">+ Add Light</button>
+      <button class="mini-btn" id="saveLatestBtn">💾 Save Latest</button>
+      <button class="mini-btn" id="exportJsonBtn" title="Download lights-config.json">↓ JSON</button>
     </div>
 
     <!-- Individual Lights in This Room -->
@@ -108,7 +117,7 @@
     </div>
   </section>
 
-  <!-- On-Demand Time & Sun Cycle Sheet (Opened by tapping the large Clock) -->
+  <!-- On-Demand Time & Sun Cycle Sheet (Opened by tapping the Driveway Clock) -->
   <section class="floating-sheet" id="timeSheet" aria-hidden="true">
     <div class="sheet-header">
       <div class="sheet-title-row">
@@ -117,7 +126,7 @@
           <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
         </button>
         <div>
-          <h2 id="timeClock">1:29 PM</h2>
+          <h2 id="timeClock">1:40 PM</h2>
           <p class="muted" id="timePhase">Daylight · El 32° Az 185°</p>
         </div>
       </div>
@@ -128,7 +137,7 @@
     </div>
 
     <div class="control-group">
-      <input type="range" id="timeSlider" min="0" max="24" step="0.02" value="13.5" aria-label="Time of day" />
+      <input type="range" id="timeSlider" min="0" max="24" step="0.02" value="13.6" aria-label="Time of day" />
       <div class="time-ticks">
         <span>12A</span><span>6A</span><span>12P</span><span>6P</span><span>12A</span>
       </div>
@@ -180,7 +189,7 @@
     <div class="sheet-header">
       <div>
         <h2>Scenes &amp; Rooms</h2>
-        <p class="muted">Tap room to toggle · Double-tap for lights</p>
+        <p class="muted">Tap room to toggle · Double-tap to zoom &amp; edit</p>
       </div>
       <div class="sheet-header-right">
         <button class="mini-btn" id="allOnBtn">All On</button>
