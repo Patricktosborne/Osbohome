@@ -367,7 +367,7 @@ input[type="range"] {
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%;
-  background: #ffffff; border: 3px solid var(--accent); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.26);
+  background: #ffffff; border: 3px solid var(--fx-color, var(--accent)); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.26);
 }
 .hue-slider {
   background: linear-gradient(90deg, #ff4d4d 0%, #ffb84d 17%, #e6ff4d 33%, #4dff88 50%, #4dd2ff 67%, #6b4dff 83%, #ff4dd2 100%) !important;
@@ -384,7 +384,7 @@ input[type="range"]::-webkit-slider-thumb {
   content: ""; position: absolute; width: 19px; height: 19px; left: 3px; top: 3px;
   border-radius: 50%; background: #ffffff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24); transition: transform 0.2s ease;
 }
-.switch input:checked + .switch-slider { background: var(--accent); }
+.switch input:checked + .switch-slider { background: var(--fx-color, var(--accent)); }
 .switch input:checked + .switch-slider::before { transform: translateX(19px); }
 
 .play-btn {
@@ -712,7 +712,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .fixture-row.clickable.selected {
-  border-color: var(--accent);
+  border-color: var(--fx-color, var(--accent));
   background: var(--accent-soft);
 }
 
@@ -843,4 +843,57 @@ input[type="range"]::-webkit-slider-thumb {
 .preset-item-meta {
   font-size: 0.69rem;
   color: var(--muted);
+}
+
+.wall-switch-badge.sensed-on {
+  color: #ffe6b8;
+  background: rgba(245, 185, 99, 0.20);
+  border-color: rgba(245, 185, 99, 0.45);
+}
+
+/* Room Light Sensors Sheet */
+.sensor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sensor-card {
+  padding: 11px 12px;
+  border-radius: 15px;
+  background: var(--pill-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sensor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sensor-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.sensor-meta {
+  font-size: 0.71rem;
+  color: var(--muted);
+}
+
+.sensor-sim-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sensor-sim-row span {
+  font-size: 0.71rem;
+  color: var(--muted);
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }

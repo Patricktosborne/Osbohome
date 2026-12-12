@@ -363,6 +363,14 @@
         </div>
         <span class="sys-arrow">›</span>
       </button>
+      <button class="system-card" id="openSensorsBtn">
+        <span class="sys-icon">☀️</span>
+        <div class="sys-info">
+          <strong>Room Light Sensors</strong>
+          <span class="muted" id="sysSensorsSub">Wall-switch lux detection · Setup pending</span>
+        </div>
+        <span class="sys-arrow">›</span>
+      </button>
     </div>
 
     <div class="presets-section">
@@ -376,6 +384,19 @@
       </div>
       <div class="presets-list" id="homePresetsList"></div>
     </div>
+  </section>
+
+  <!-- On-Demand Room Light Sensors Sheet (Only way to change wall-switch-only lights) -->
+  <section class="floating-sheet" id="sensorsSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div>
+        <h2>Room Light Sensors</h2>
+        <p class="muted">Senses wall-switch lights via lux · Ready for HA pairing</p>
+      </div>
+      <button class="close-btn" data-close aria-label="Close">✕</button>
+    </div>
+
+    <div class="sensor-list" id="sensorList"></div>
   </section>
 
   <script src="app.js"></script>
