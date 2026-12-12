@@ -8,7 +8,7 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v3";
+const STORAGE_KEY = "osbohome_latest_config_v4";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
 const WORLD_W = WORLD.maxX - WORLD.minX;
@@ -141,10 +141,17 @@ const DEFAULT_ROOM_DEFS = [
   },
   {
     id: "Backyard_Patio", label: "Backyard Patio", interior: false,
-    rect: [1.50, -0.36, 7.10, 7.45],
+    rect: [1.50, -0.36, 10.90, 8.20],
     fixtures: [
-      { id: "strings", name: "String Lights", pts: [[4.3, 2.2, 5.2], [5.4, 4.9, 4.4]], on: true },
-      { id: "sconce",  name: "Patio Sconce",  pts: [[3.6, 0.2, 2.8]], on: true },
+      { id: "strings",   name: "String Lights",    pts: [[4.3, 2.2, 5.2], [5.4, 4.9, 4.4]], on: true },
+      { id: "sconce",    name: "Patio Sconce",     pts: [[3.6, 0.2, 2.8]], on: true },
+      {
+        id: "fence_hue", name: "Fence Hue Lights", on: true,
+        pts: [
+          [10.55, 0.4, 2.8], [10.55, 2.4, 2.8], [10.55, 4.4, 2.8], [10.55, 6.4, 2.8],
+          [9.20, 7.95, 2.8], [7.00, 7.95, 2.8], [4.80, 7.95, 2.8],
+        ],
+      },
     ],
     brightness: 0.90, hex: "#ffbe73",
   },
@@ -1208,8 +1215,9 @@ function drawScene() {
     ctx.restore();
     ctx.restore();
 
-    // 2. Front-of-House Multicolor String Lights along the West facade & Porch eaves
+    // 2. Front-of-House & Front Fence Multicolor String Lights
     const frontSegments = [
+      [-13.05, 7.75, -13.05,-1.25], // Front yard picket fence
       [-11.98, 7.45, -11.98, 3.05], // Primary Bedroom west facade
       [-11.98, 3.05,  -8.16, 3.05], // Primary Bedroom front step
       [ -8.16, 3.05,  -8.16, 1.08], // Foyer west facade
