@@ -5,54 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Osbohome — Lighting Map</title>
+  <title>Osbohome — Vector Lighting Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Full-Viewport Stable Floorplan Background -->
+  <!-- Full-Viewport Vector Floorplan Stage (Direct room tap, zero permanent icons) -->
   <div class="stage" id="stage">
     <canvas id="floorplanCanvas"></canvas>
-    <div class="tap-layer" id="tapLayer"></div>
-    <div class="loading-overlay" id="loadingOverlay">
-      <div class="spinner"></div>
-      <p id="loadingText">Loading Osbohome…</p>
-    </div>
   </div>
 
-  <!-- Minimal Floating Rounded-Square Corner Tiles (in space outside floorplan) -->
+  <!-- Minimal Floating Rounded-Square Corner Tiles (outside floorplan) -->
   <div class="floating-dock dock-tl">
-    <button class="squircle-tile" id="timeTileBtn" aria-label="Time &amp; Sky">
-      <span class="tile-icon" id="timeTileIcon">🌙</span>
-      <span class="tile-label" id="timeTileText">9:15P</span>
+    <button class="squircle-tile" id="timeTileBtn" aria-label="Time &amp; Sun">
+      <span class="tile-icon" id="timeTileIcon">☀️</span>
+      <span class="tile-label" id="timeTileText">12:30P</span>
+    </button>
+    <button class="squircle-tile" id="weatherTileBtn" aria-label="Studio City Weather">
+      <span class="tile-icon" id="weatherTileIcon">🌤️</span>
+      <span class="tile-label" id="weatherTileTemp">--°</span>
     </button>
   </div>
 
   <div class="floating-dock dock-tr">
     <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
       <span class="tile-icon">✦</span>
-      <span class="tile-label" id="countTileText">7 on</span>
-    </button>
-  </div>
-
-  <div class="floating-dock dock-bl">
-    <button class="squircle-tile compact" id="labelsTileBtn" title="Toggle room names" aria-label="Toggle room names">
-      <span class="tile-icon-sm">Aa</span>
+      <span class="tile-label" id="countTileText">5 on</span>
     </button>
   </div>
 
   <div class="floating-dock dock-br">
-    <button class="squircle-tile compact" id="quickOffBtn" title="Turn all lights off" aria-label="Turn all lights off">
+    <button class="squircle-tile compact" id="quickOffBtn" title="Toggle all lights" aria-label="Toggle all lights">
       <span class="tile-icon-sm">⏻</span>
     </button>
   </div>
 
-  <!-- Backdrop scrim (tap outside any popover to dismiss) -->
+  <!-- Backdrop scrim -->
   <div class="popover-scrim" id="popoverScrim"></div>
 
-  <!-- On-Demand Floating Room Control Card (appears ONLY when a room is clicked) -->
+  <!-- On-Demand Floating Room Control Sheet (appears ONLY when a room is clicked) -->
   <section class="floating-sheet" id="roomSheet" aria-hidden="true">
     <div class="sheet-header">
       <div class="sheet-title-row">
@@ -106,24 +99,27 @@
     </div>
   </section>
 
-  <!-- On-Demand Floating Time & Theme Card (appears ONLY when Time tile is clicked) -->
+  <!-- On-Demand Floating Time & Sun Cycle Sheet -->
   <section class="floating-sheet" id="timeSheet" aria-hidden="true">
     <div class="sheet-header">
       <div class="sheet-title-row">
-        <button class="play-btn" id="playCycleBtn" aria-label="Play 24h cycle">
+        <button class="play-btn" id="playCycleBtn" aria-label="Play 24h sun cycle">
           <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20" /></svg>
           <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
         </button>
         <div>
-          <h2 id="timeClock">9:15 PM</h2>
-          <p class="muted" id="timePhase">Night · Studio City</p>
+          <h2 id="timeClock">12:30 PM</h2>
+          <p class="muted" id="timePhase">Midday Sun · El 32° Az 185°</p>
         </div>
       </div>
-      <button class="close-btn" data-close aria-label="Close">✕</button>
+      <div class="sheet-header-right">
+        <button class="mini-btn" id="liveNowBtn">Now</button>
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+      </div>
     </div>
 
     <div class="control-group">
-      <input type="range" id="timeSlider" min="0" max="24" step="0.05" value="21.25" aria-label="Time of day" />
+      <input type="range" id="timeSlider" min="0" max="24" step="0.02" value="12.5" aria-label="Time of day" />
       <div class="time-ticks">
         <span>12A</span><span>6A</span><span>12P</span><span>6P</span><span>12A</span>
       </div>
@@ -131,10 +127,10 @@
 
     <div class="chip-grid">
       <button class="chip-btn" data-hour="6.75">Dawn</button>
-      <button class="chip-btn" data-hour="9.75">Morning</button>
-      <button class="chip-btn" data-hour="12.25">Midday</button>
+      <button class="chip-btn" data-hour="9.5">Morning</button>
+      <button class="chip-btn" data-hour="12.25">Noon</button>
       <button class="chip-btn" data-hour="16.35">Golden</button>
-      <button class="chip-btn" data-hour="21.5">Night</button>
+      <button class="chip-btn" data-hour="21.0">Night</button>
     </div>
 
     <div class="theme-row">
@@ -147,12 +143,53 @@
     </div>
   </section>
 
-  <!-- On-Demand Floating Scenes & Rooms Card (appears ONLY when Scenes tile is clicked) -->
+  <!-- On-Demand Floating Live Studio City Weather Sheet -->
+  <section class="floating-sheet" id="weatherSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div class="sheet-title-row">
+        <span class="weather-hero-icon" id="wHeroIcon">🌤️</span>
+        <div>
+          <h2 id="wHeroTemp">--°F</h2>
+          <p class="muted" id="wHeroDesc">Studio City, CA · Loading…</p>
+        </div>
+      </div>
+      <button class="close-btn" data-close aria-label="Close">✕</button>
+    </div>
+
+    <div class="weather-stats">
+      <div class="w-stat">
+        <span class="muted">Feels Like</span>
+        <strong id="wFeels">--°</strong>
+      </div>
+      <div class="w-stat">
+        <span class="muted">High / Low</span>
+        <strong id="wHiLo">--° / --°</strong>
+      </div>
+      <div class="w-stat">
+        <span class="muted">Humidity</span>
+        <strong id="wHum">--%</strong>
+      </div>
+      <div class="w-stat">
+        <span class="muted">Wind</span>
+        <strong id="wWind">-- mph</strong>
+      </div>
+      <div class="w-stat">
+        <span class="muted">Sunrise</span>
+        <strong id="wSunrise">--:--</strong>
+      </div>
+      <div class="w-stat">
+        <span class="muted">Sunset</span>
+        <strong id="wSunset">--:--</strong>
+      </div>
+    </div>
+  </section>
+
+  <!-- On-Demand Floating Scenes & Rooms Sheet -->
   <section class="floating-sheet" id="scenesSheet" aria-hidden="true">
     <div class="sheet-header">
       <div>
         <h2>Scenes &amp; Lights</h2>
-        <p class="muted" id="scenesSubtitle">15 zones · Tap any room on map</p>
+        <p class="muted">Tap any room on the floorplan</p>
       </div>
       <div class="sheet-header-right">
         <button class="mini-btn" id="allOnBtn">All On</button>
