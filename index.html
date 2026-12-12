@@ -1,179 +1,175 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>12055 Laurel Terrace — Smart Home Lighting Map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Osbohome — Lighting Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header Bar -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 10.5L12 3l9 7.5" />
-            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
-            <circle cx="12" cy="14" r="2.2" />
-          </svg>
-        </div>
-        <div>
-          <h1>Laurel Terrace</h1>
-          <p class="subtitle">Studio City, CA · Interactive Lighting Floorplan</p>
-        </div>
-      </div>
-
-      <div class="header-actions">
-        <div class="status-pill" id="activeCountPill">
-          <span class="status-dot"></span>
-          <span id="activeCountText">0 lights on</span>
-        </div>
-
-        <button class="pill-btn" id="togglePinsBtn" title="Show or hide room pins on the map">
-          Pins: On
-        </button>
-
-        <div class="segmented" role="group" aria-label="Theme mode">
-          <button class="seg-btn active" data-theme-mode="auto">Auto</button>
-          <button class="seg-btn" data-theme-mode="light">Light</button>
-          <button class="seg-btn" data-theme-mode="dark">Dark</button>
-        </div>
-      </div>
-    </header>
-
-    <!-- Main Workspace: Interactive Floorplan + Right Control Sidebar -->
-    <main class="workspace">
-      <!-- Left: Floorplan Canvas + Floating Time Bar -->
-      <section class="stage-column">
-        <div class="map-card">
-          <div class="canvas-wrap" id="canvasWrap">
-            <canvas id="floorplanCanvas" width="1280" height="800"></canvas>
-            <div class="hotspots-layer" id="hotspotsLayer"></div>
-            <div class="loading-overlay" id="loadingOverlay">
-              <div class="spinner"></div>
-              <p id="loadingText">Loading lighting layers…</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bottom Soft Floating Time-of-Day Scrubber -->
-        <div class="time-card">
-          <div class="time-header">
-            <div class="time-readout">
-              <button class="play-btn" id="playCycleBtn" title="Play / Pause 24h cycle" aria-label="Play 24h cycle">
-                <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20" /></svg>
-                <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-              </button>
-              <div>
-                <div class="time-clock" id="timeClock">9:45 AM</div>
-                <div class="time-phase" id="timePhase">Morning Sun · Dec 12</div>
-              </div>
-            </div>
-
-            <div class="time-presets">
-              <button class="chip-btn" data-hour="6.75">Dawn</button>
-              <button class="chip-btn" data-hour="9.75">Morning</button>
-              <button class="chip-btn" data-hour="12.25">Midday</button>
-              <button class="chip-btn" data-hour="16.35">Golden</button>
-              <button class="chip-btn" data-hour="21.5">Night</button>
-            </div>
-          </div>
-
-          <div class="slider-track-wrap">
-            <input type="range" id="timeSlider" min="0" max="24" step="0.05" value="9.75" aria-label="Time of day" />
-            <div class="time-ticks">
-              <span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Right: Room Lighting Inspector & Switches -->
-      <aside class="sidebar">
-        <!-- Quick Scenes -->
-        <div class="card scenes-card">
-          <div class="card-title-row">
-            <h2>Scenes</h2>
-            <div class="mini-actions">
-              <button class="mini-btn" id="allOnBtn">All On</button>
-              <button class="mini-btn" id="allOffBtn">All Off</button>
-            </div>
-          </div>
-          <div class="scene-chips">
-            <button class="scene-pill" data-scene="cozy">Cozy Evening</button>
-            <button class="scene-pill" data-scene="daylight">Crisp Day</button>
-            <button class="scene-pill" data-scene="movie">Movie Night</button>
-            <button class="scene-pill" data-scene="party">RGB Showcase</button>
-          </div>
-        </div>
-
-        <!-- Active Room Inspector (Brightness + Color Sliders) -->
-        <div class="card inspector-card" id="inspectorCard">
-          <div class="inspector-head">
-            <div class="inspector-title">
-              <span class="room-swatch-lg" id="inspSwatch"></span>
-              <div>
-                <h2 id="inspRoomName">Living Room</h2>
-                <p class="muted" id="inspRoomMeta">Selected zone · Click any room to switch</p>
-              </div>
-            </div>
-            <label class="switch" title="Toggle selected room light">
-              <input type="checkbox" id="inspToggle" />
-              <span class="switch-slider"></span>
-            </label>
-          </div>
-
-          <div class="control-group">
-            <div class="control-label">
-              <span>Brightness</span>
-              <span id="inspBrightVal">100%</span>
-            </div>
-            <input type="range" id="inspBrightness" min="0" max="100" step="1" value="100" />
-          </div>
-
-          <div class="control-group">
-            <div class="control-label">
-              <span>Color Hue</span>
-              <span id="inspColorHex">#FFD8A8</span>
-            </div>
-            <input type="range" id="inspHue" class="hue-slider" min="0" max="360" step="1" value="34" />
-          </div>
-
-          <div class="control-group">
-            <div class="control-label">
-              <span>Color Saturation</span>
-              <span id="inspSatVal">34%</span>
-            </div>
-            <input type="range" id="inspSat" min="0" max="100" step="1" value="34" />
-          </div>
-
-          <div class="preset-swatches" id="presetSwatches">
-            <button class="swatch-btn" data-color="#ffb067" title="Candlelight 2200K" style="background:#ffb067"></button>
-            <button class="swatch-btn" data-color="#ffdcb4" title="Warm White 2700K" style="background:#ffdcb4"></button>
-            <button class="swatch-btn" data-color="#fff8ee" title="Soft White 3500K" style="background:#fff8ee"></button>
-            <button class="swatch-btn" data-color="#eaf4ff" title="Daylight 5500K" style="background:#eaf4ff"></button>
-            <button class="swatch-btn" data-color="#ff8c42" title="Amber" style="background:#ff8c42"></button>
-            <button class="swatch-btn" data-color="#ff6b8b" title="Coral Rose" style="background:#ff6b8b"></button>
-            <button class="swatch-btn" data-color="#8b7dff" title="Lavender" style="background:#8b7dff"></button>
-            <button class="swatch-btn" data-color="#33d6ff" title="Pool Cyan" style="background:#33d6ff"></button>
-          </div>
-        </div>
-
-        <!-- Room Switches List -->
-        <div class="card rooms-card">
-          <div class="card-title-row">
-            <h2>Rooms &amp; Yard</h2>
-            <span class="muted">15 zones</span>
-          </div>
-          <div class="rooms-scroll" id="roomsList"></div>
-        </div>
-      </aside>
-    </main>
+  <!-- Full-Viewport Stable Floorplan Background -->
+  <div class="stage" id="stage">
+    <canvas id="floorplanCanvas"></canvas>
+    <div class="tap-layer" id="tapLayer"></div>
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="spinner"></div>
+      <p id="loadingText">Loading Osbohome…</p>
+    </div>
   </div>
+
+  <!-- Minimal Floating Rounded-Square Corner Tiles (in space outside floorplan) -->
+  <div class="floating-dock dock-tl">
+    <button class="squircle-tile" id="timeTileBtn" aria-label="Time &amp; Sky">
+      <span class="tile-icon" id="timeTileIcon">🌙</span>
+      <span class="tile-label" id="timeTileText">9:15P</span>
+    </button>
+  </div>
+
+  <div class="floating-dock dock-tr">
+    <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
+      <span class="tile-icon">✦</span>
+      <span class="tile-label" id="countTileText">7 on</span>
+    </button>
+  </div>
+
+  <div class="floating-dock dock-bl">
+    <button class="squircle-tile compact" id="labelsTileBtn" title="Toggle room names" aria-label="Toggle room names">
+      <span class="tile-icon-sm">Aa</span>
+    </button>
+  </div>
+
+  <div class="floating-dock dock-br">
+    <button class="squircle-tile compact" id="quickOffBtn" title="Turn all lights off" aria-label="Turn all lights off">
+      <span class="tile-icon-sm">⏻</span>
+    </button>
+  </div>
+
+  <!-- Backdrop scrim (tap outside any popover to dismiss) -->
+  <div class="popover-scrim" id="popoverScrim"></div>
+
+  <!-- On-Demand Floating Room Control Card (appears ONLY when a room is clicked) -->
+  <section class="floating-sheet" id="roomSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div class="sheet-title-row">
+        <span class="room-orb" id="inspSwatch"></span>
+        <div>
+          <h2 id="inspRoomName">Living Room</h2>
+          <p class="muted" id="inspStatusText">On · 90%</p>
+        </div>
+      </div>
+      <div class="sheet-header-right">
+        <label class="switch" aria-label="Toggle room light">
+          <input type="checkbox" id="inspToggle" />
+          <span class="switch-slider"></span>
+        </label>
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>Brightness</span>
+        <span id="inspBrightVal">90%</span>
+      </div>
+      <input type="range" id="inspBrightness" min="0" max="100" step="1" value="90" />
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>Color</span>
+        <span id="inspColorHex">#FFD8A8</span>
+      </div>
+      <input type="range" id="inspHue" class="hue-slider" min="0" max="360" step="1" value="34" />
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>Saturation</span>
+        <span id="inspSatVal">34%</span>
+      </div>
+      <input type="range" id="inspSat" min="0" max="100" step="1" value="34" />
+    </div>
+
+    <div class="preset-swatches" id="presetSwatches">
+      <button class="swatch-btn" data-color="#ffb067" title="Candlelight" style="background:#ffb067"></button>
+      <button class="swatch-btn" data-color="#ffdcb4" title="Warm White" style="background:#ffdcb4"></button>
+      <button class="swatch-btn" data-color="#fff8ee" title="Soft White" style="background:#fff8ee"></button>
+      <button class="swatch-btn" data-color="#eaf4ff" title="Daylight" style="background:#eaf4ff"></button>
+      <button class="swatch-btn" data-color="#ff8c42" title="Amber" style="background:#ff8c42"></button>
+      <button class="swatch-btn" data-color="#8b7dff" title="Lavender" style="background:#8b7dff"></button>
+      <button class="swatch-btn" data-color="#33d6ff" title="Pool Cyan" style="background:#33d6ff"></button>
+    </div>
+  </section>
+
+  <!-- On-Demand Floating Time & Theme Card (appears ONLY when Time tile is clicked) -->
+  <section class="floating-sheet" id="timeSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div class="sheet-title-row">
+        <button class="play-btn" id="playCycleBtn" aria-label="Play 24h cycle">
+          <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20" /></svg>
+          <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+        <div>
+          <h2 id="timeClock">9:15 PM</h2>
+          <p class="muted" id="timePhase">Night · Studio City</p>
+        </div>
+      </div>
+      <button class="close-btn" data-close aria-label="Close">✕</button>
+    </div>
+
+    <div class="control-group">
+      <input type="range" id="timeSlider" min="0" max="24" step="0.05" value="21.25" aria-label="Time of day" />
+      <div class="time-ticks">
+        <span>12A</span><span>6A</span><span>12P</span><span>6P</span><span>12A</span>
+      </div>
+    </div>
+
+    <div class="chip-grid">
+      <button class="chip-btn" data-hour="6.75">Dawn</button>
+      <button class="chip-btn" data-hour="9.75">Morning</button>
+      <button class="chip-btn" data-hour="12.25">Midday</button>
+      <button class="chip-btn" data-hour="16.35">Golden</button>
+      <button class="chip-btn" data-hour="21.5">Night</button>
+    </div>
+
+    <div class="theme-row">
+      <span class="muted">UI Theme</span>
+      <div class="segmented" role="group" aria-label="Theme mode">
+        <button class="seg-btn active" data-theme-mode="auto">Auto</button>
+        <button class="seg-btn" data-theme-mode="light">Light</button>
+        <button class="seg-btn" data-theme-mode="dark">Dark</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- On-Demand Floating Scenes & Rooms Card (appears ONLY when Scenes tile is clicked) -->
+  <section class="floating-sheet" id="scenesSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div>
+        <h2>Scenes &amp; Lights</h2>
+        <p class="muted" id="scenesSubtitle">15 zones · Tap any room on map</p>
+      </div>
+      <div class="sheet-header-right">
+        <button class="mini-btn" id="allOnBtn">All On</button>
+        <button class="mini-btn" id="allOffBtn">All Off</button>
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+      </div>
+    </div>
+
+    <div class="scene-grid">
+      <button class="scene-pill" data-scene="cozy">Cozy Evening</button>
+      <button class="scene-pill" data-scene="daylight">Crisp Day</button>
+      <button class="scene-pill" data-scene="movie">Movie Night</button>
+      <button class="scene-pill" data-scene="party">RGB Showcase</button>
+    </div>
+
+    <div class="rooms-scroll" id="roomsList"></div>
+  </section>
 
   <script src="app.js"></script>
 </body>
