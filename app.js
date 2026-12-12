@@ -281,6 +281,72 @@ const state = {
     code: 0, desc: "Studio City, CA", icon: "🌤️", sunrise: "--:--", sunset: "--:--",
     cloudCover: 0.12, isRaining: false,
   },
+  climate: {
+    insideTemp: 71,
+    insideHum: 44,
+    targetTemp: 71,
+    mode: "auto", // cool | heat | auto | off
+    fan: "auto",  // auto | on
+  },
+  sprinklers: [
+    { id: "front_lawn",  name: "Front Lawn",       area: "front", on: false, remainingSec: 0, defaultMin: 10 },
+    { id: "back_lawn",   name: "Backyard Lawn",    area: "back",  on: false, remainingSec: 0, defaultMin: 12 },
+    { id: "side_drip",   name: "Side Yard Drip",   area: "front", on: false, remainingSec: 0, defaultMin: 15 },
+    { id: "hedges",      name: "Backyard Hedges",  area: "back",  on: false, remainingSec: 0, defaultMin: 8  },
+  ],
+  speakers: [
+    {
+      id: "lr_homepod",
+      name: "Living Room · Apple Home",
+      platform: "Siri",
+      badgeClass: "siri",
+      roomId: "Living_Room",
+      pt: [-2.35, -0.78],
+      playing: true,
+      volume: 42,
+      trackIdx: 0,
+      tracks: [
+        "Khruangbin — Time (You and I)",
+        "Miles Davis — Blue in Green",
+        "Norah Jones — Come Away With Me",
+        "Bonobo — Kerala",
+      ],
+    },
+    {
+      id: "kitchen_echo",
+      name: "Kitchen · Echo Show",
+      platform: "Alexa",
+      badgeClass: "alexa",
+      roomId: "Kitchen",
+      pt: [9.55, -6.45],
+      playing: false,
+      volume: 55,
+      trackIdx: 0,
+      tracks: [
+        "KCRW 89.9 FM — Morning Becomes Eclectic",
+        "NPR Hourly News Summary",
+        "Bossa Nova Kitchen Classics",
+        "Bill Withers — Lovely Day",
+      ],
+    },
+    {
+      id: "bed_echo",
+      name: "Primary Bed · Echo Show",
+      platform: "Alexa",
+      badgeClass: "alexa",
+      roomId: "Primary_Bedroom",
+      pt: [-7.55, 6.85],
+      playing: false,
+      volume: 30,
+      trackIdx: 0,
+      tracks: [
+        "Ambient Rain & Fireplace Sounds",
+        "Max Richter — Sleep",
+        "Acoustic Evening Chill",
+        "Brian Eno — Ambient 1",
+      ],
+    },
+  ],
   rooms: hydrateRooms(DEFAULT_ROOM_DEFS),
 };
 
@@ -324,6 +390,9 @@ const roomSheet = document.getElementById("roomSheet");
 const timeSheet = document.getElementById("timeSheet");
 const weatherSheet = document.getElementById("weatherSheet");
 const scenesSheet = document.getElementById("scenesSheet");
+const climateSheet = document.getElementById("climateSheet");
+const sprinklerSheet = document.getElementById("sprinklerSheet");
+const audioSheet = document.getElementById("audioSheet");
 
 const drivewayHero = document.getElementById("drivewayHero");
 const timeTileBtn = document.getElementById("timeTileBtn");
@@ -338,6 +407,13 @@ const christmasLabel = document.getElementById("christmasLabel");
 const scenesTileBtn = document.getElementById("scenesTileBtn");
 const countTileText = document.getElementById("countTileText");
 const quickOffBtn = document.getElementById("quickOffBtn");
+
+const climateTileBtn = document.getElementById("climateTileBtn");
+const climateTileLabel = document.getElementById("climateTileLabel");
+const sprinklerTileBtn = document.getElementById("sprinklerTileBtn");
+const sprinklerTileLabel = document.getElementById("sprinklerTileLabel");
+const audioTileBtn = document.getElementById("audioTileBtn");
+const audioTileLabel = document.getElementById("audioTileLabel");
 
 const editModeBtn = document.getElementById("editModeBtn");
 const editToolbar = document.getElementById("editToolbar");
@@ -506,6 +582,8 @@ function syncWeatherUI() {
   document.getElementById("wWind").textContent = `${w.wind} mph`;
   document.getElementById("wSunrise").textContent = w.sunrise;
   document.getElementById("wSunset").textContent = w.sunset;
+  syncClimateUI();
+  syncSprinklersUI();
 }
 
 // --------------------------------------------------------------------------
@@ -730,6 +808,29 @@ function drawScene() {
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
       }
+    }
+    ctx.restore();
+  }
+
+  // Subtle animated sprinkler mist in front/backyard when irrigation zones are active
+  const frontWater = state.sprinklers.some(z => z.on && z.area === "front");
+  const backWater = state.sprinklers.some(z => z.on && z.area === "back");
+  if (frontWater || backWater) {
+    const tSec = performance.now() * 0.001;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const sprayPts = [];
+    if (frontWater) sprayPts.push([-14.2, 4.6, 2.8], [-10.2, 0.8, 2.5]);
+    if (backWater)  sprayPts.push([7.8, 3.6, 3.2], [8.5, 6.2, 2.8]);
+    for (let i = 0; i < sprayPts.length; i++) {
+      const [sx, sy, sr] = sprayPts[i];
+      const pulse = 0.72 + 0.28 * Math.sin(tSec * 4.2 + i * 1.7);
+      const sg = ctx.createRadialGradient(sx, sy, 0.1, sx, sy, sr * pulse);
+      sg.addColorStop(0.0, `rgba(96, 198, 255, ${0.42 * pulse})`);
+      sg.addColorStop(0.55, `rgba(72, 168, 255, ${0.18 * pulse})`);
+      sg.addColorStop(1.0, "rgba(72, 168, 255, 0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -1145,6 +1246,26 @@ function drawScene() {
     ctx.restore();
   }
 
+  // Subtle pulsing audio rings for active Apple HomePod / Alexa Echo Show devices
+  for (let si = 0; si < state.speakers.length; si++) {
+    const sp = state.speakers[si];
+    if (!sp.playing) continue;
+    const [sx, sy] = sp.pt;
+    const wave = (nowSec * 0.85 + si * 0.33) % 1;
+    const ringCol = sp.platform === "Siri" ? [196, 152, 255] : [86, 214, 255];
+    ctx.save();
+    ctx.strokeStyle = rgba(ringCol, (1 - wave) * 0.65);
+    ctx.lineWidth = 0.045;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 0.12 + wave * 0.75, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = rgba(ringCol, 0.92);
+    ctx.beginPath();
+    ctx.arc(sx, sy, 0.095, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Single-tap brief flash rings (non-focused rooms)
   for (const r of state.rooms) {
     if (r.tapFlash <= 0.01) continue;
@@ -1543,11 +1664,17 @@ function setOpenSheet(which) {
   timeSheet.classList.toggle("open", which === "time");
   weatherSheet.classList.toggle("open", which === "weather");
   scenesSheet.classList.toggle("open", which === "scenes");
+  climateSheet.classList.toggle("open", which === "climate");
+  sprinklerSheet.classList.toggle("open", which === "sprinklers");
+  audioSheet.classList.toggle("open", which === "audio");
   popoverScrim.classList.toggle("open", which !== null);
   popoverScrim.classList.toggle("room-focus", which === "room");
 
   weatherTileBtn.classList.toggle("active", which === "weather");
   scenesTileBtn.classList.toggle("active", which === "scenes");
+  if (climateTileBtn) climateTileBtn.classList.toggle("active", which === "climate");
+  if (sprinklerTileBtn) sprinklerTileBtn.classList.toggle("active", which === "sprinklers");
+  if (audioTileBtn) audioTileBtn.classList.toggle("active", which === "audio");
 }
 
 popoverScrim.addEventListener("click", () => setOpenSheet(null));
@@ -1556,6 +1683,9 @@ document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click
 timeTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "time" ? null : "time"));
 weatherTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "weather" ? null : "weather"));
 scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "scenes" ? null : "scenes"));
+if (climateTileBtn) climateTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "climate" ? null : "climate"));
+if (sprinklerTileBtn) sprinklerTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "sprinklers" ? null : "sprinklers"));
+if (audioTileBtn) audioTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "audio" ? null : "audio"));
 
 editModeBtn.addEventListener("click", () => setEditMode(!state.editMode));
 addLightBtn.addEventListener("click", () => {
@@ -1852,9 +1982,209 @@ if (christmasBtn) {
   });
 }
 
+// --------------------------------------------------------------------------
+// Home Automation: Thermostat (Inside vs Outside), Sprinklers, & Home Audio
+// --------------------------------------------------------------------------
+function syncClimateUI() {
+  const c = state.climate;
+  const outTemp = state.weather.temp !== null ? `${state.weather.temp}°` : "--°";
+  if (climateTileLabel) climateTileLabel.textContent = `${c.insideTemp}° / ${outTemp}`;
+  const inEl = document.getElementById("insideTempVal");
+  const inHumEl = document.getElementById("insideHumVal");
+  const outEl = document.getElementById("outsideTempVal");
+  const outDescEl = document.getElementById("outsideDescVal");
+  const tgtEl = document.getElementById("targetTempVal");
+  const tgtSlider = document.getElementById("targetTempSlider");
+  const statusEl = document.getElementById("hvacStatusText");
+  if (inEl) inEl.textContent = `${c.insideTemp}°`;
+  if (inHumEl) inHumEl.textContent = `${c.insideHum}% RH`;
+  if (outEl) outEl.textContent = outTemp;
+  if (outDescEl) outDescEl.textContent = state.weather.desc || "Studio City";
+  if (tgtEl) tgtEl.textContent = `${c.targetTemp}°F`;
+  if (tgtSlider) tgtSlider.value = c.targetTemp;
+
+  let action = `Holding ${c.targetTemp}°F`;
+  if (c.mode === "off") action = "System Off";
+  else if (c.targetTemp < c.insideTemp && (c.mode === "cool" || c.mode === "auto")) action = `Cooling to ${c.targetTemp}°F`;
+  else if (c.targetTemp > c.insideTemp && (c.mode === "heat" || c.mode === "auto")) action = `Heating to ${c.targetTemp}°F`;
+  if (statusEl) statusEl.textContent = `${c.mode.toUpperCase()} · ${action} · Fan ${c.fan === "on" ? "On" : "Auto"}`;
+  if (climateTileBtn) climateTileBtn.classList.toggle("auto-active", c.mode !== "off" && c.targetTemp !== c.insideTemp);
+}
+
+const tempDownBtn = document.getElementById("tempDownBtn");
+const tempUpBtn = document.getElementById("tempUpBtn");
+const targetTempSlider = document.getElementById("targetTempSlider");
+if (tempDownBtn) tempDownBtn.addEventListener("click", () => {
+  state.climate.targetTemp = clamp(state.climate.targetTemp - 1, 60, 82);
+  syncClimateUI();
+});
+if (tempUpBtn) tempUpBtn.addEventListener("click", () => {
+  state.climate.targetTemp = clamp(state.climate.targetTemp + 1, 60, 82);
+  syncClimateUI();
+});
+if (targetTempSlider) targetTempSlider.addEventListener("input", () => {
+  state.climate.targetTemp = Number(targetTempSlider.value);
+  syncClimateUI();
+});
+document.querySelectorAll(".seg-btn[data-hvac-mode]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".seg-btn[data-hvac-mode]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.climate.mode = btn.dataset.hvacMode;
+    syncClimateUI();
+  });
+});
+document.querySelectorAll(".seg-btn[data-fan-mode]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".seg-btn[data-fan-mode]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.climate.fan = btn.dataset.fanMode;
+    syncClimateUI();
+  });
+});
+
+function fmtTimer(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")} left`;
+}
+
+function syncSprinklersUI() {
+  const list = document.getElementById("sprinklerZoneList");
+  const statusEl = document.getElementById("sprinklerStatusText");
+  const rainBanner = document.getElementById("rainSkipBanner");
+  if (rainBanner) rainBanner.style.display = state.weather.isRaining ? "block" : "none";
+
+  const active = state.sprinklers.filter(z => z.on);
+  if (sprinklerTileLabel) {
+    sprinklerTileLabel.textContent = active.length ? `${active.length} Running` : "Sprinklers";
+  }
+  if (sprinklerTileBtn) sprinklerTileBtn.classList.toggle("auto-active", active.length > 0);
+  if (statusEl) {
+    statusEl.textContent = active.length
+      ? `Watering ${active.map(z => z.name).join(", ")}`
+      : (state.weather.isRaining ? "Paused · Rain Skip active" : "All zones off · Next run 5:30 AM");
+  }
+  if (!list) return;
+  list.innerHTML = "";
+  for (const z of state.sprinklers) {
+    const row = document.createElement("div");
+    row.className = "zone-row";
+    row.innerHTML = `
+      <div class="zone-info">
+        <span class="zone-name">${z.name}</span>
+        <span class="zone-sub">${z.on ? fmtTimer(z.remainingSec) : `${z.defaultMin} min schedule`}</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" ${z.on ? "checked" : ""} />
+        <span class="switch-slider"></span>
+      </label>
+    `;
+    const cb = row.querySelector("input");
+    cb.addEventListener("change", () => {
+      z.on = cb.checked;
+      z.remainingSec = z.on ? z.defaultMin * 60 : 0;
+      syncSprinklersUI();
+    });
+    list.appendChild(row);
+  }
+}
+
+const runAllZonesBtn = document.getElementById("runAllZonesBtn");
+const stopAllZonesBtn = document.getElementById("stopAllZonesBtn");
+if (runAllZonesBtn) runAllZonesBtn.addEventListener("click", () => {
+  state.sprinklers.forEach(z => { z.on = true; z.remainingSec = z.defaultMin * 60; });
+  syncSprinklersUI();
+});
+if (stopAllZonesBtn) stopAllZonesBtn.addEventListener("click", () => {
+  state.sprinklers.forEach(z => { z.on = false; z.remainingSec = 0; });
+  syncSprinklersUI();
+});
+
+setInterval(() => {
+  let changed = false;
+  for (const z of state.sprinklers) {
+    if (z.on && z.remainingSec > 0) {
+      z.remainingSec--;
+      if (z.remainingSec <= 0) z.on = false;
+      changed = true;
+    }
+  }
+  if (changed) syncSprinklersUI();
+}, 1000);
+
+function syncAudioUI() {
+  const list = document.getElementById("speakerList");
+  const statusEl = document.getElementById("audioStatusText");
+  const playing = state.speakers.filter(s => s.playing);
+
+  if (audioTileLabel) {
+    audioTileLabel.textContent = playing.length
+      ? (playing.length === 1 ? playing[0].platform : `${playing.length} Playing`)
+      : "Audio";
+  }
+  if (audioTileBtn) audioTileBtn.classList.toggle("audio-active", playing.length > 0);
+  if (statusEl) {
+    statusEl.textContent = playing.length
+      ? `Playing on ${playing.map(s => s.name.split(" · ")[0]).join(", ")}`
+      : "Apple Home & Alexa Echo Show · Idle";
+  }
+  if (!list) return;
+  list.innerHTML = "";
+  for (const sp of state.speakers) {
+    const card = document.createElement("div");
+    card.className = "speaker-card";
+    const track = sp.tracks[sp.trackIdx % sp.tracks.length];
+    card.innerHTML = `
+      <div class="speaker-top">
+        <div class="speaker-meta">
+          <div class="speaker-title-row">
+            <span class="speaker-name">${sp.name}</span>
+            <span class="speaker-badge ${sp.badgeClass}">${sp.platform}</span>
+          </div>
+          <span class="speaker-track">${sp.playing ? "▶ " + track : "Paused · " + track}</span>
+        </div>
+        <div class="speaker-controls">
+          <button class="media-btn ${sp.playing ? "playing" : ""}" data-act="play" aria-label="Play or pause">${sp.playing ? "❚❚" : "▶"}</button>
+          <button class="media-btn" data-act="next" aria-label="Next track">⏭</button>
+        </div>
+      </div>
+      <div class="speaker-vol">
+        <input type="range" min="0" max="100" step="1" value="${sp.volume}" aria-label="${sp.name} volume" />
+        <span>${sp.volume}%</span>
+      </div>
+    `;
+    card.querySelector('[data-act="play"]').addEventListener("click", () => {
+      sp.playing = !sp.playing;
+      syncAudioUI();
+    });
+    card.querySelector('[data-act="next"]').addEventListener("click", () => {
+      sp.trackIdx = (sp.trackIdx + 1) % sp.tracks.length;
+      sp.playing = true;
+      syncAudioUI();
+    });
+    const volSlider = card.querySelector('input[type="range"]');
+    const volText = card.querySelector('.speaker-vol span');
+    volSlider.addEventListener("input", () => {
+      sp.volume = Number(volSlider.value);
+      volText.textContent = `${sp.volume}%`;
+    });
+    list.appendChild(card);
+  }
+}
+
+const pauseAllAudioBtn = document.getElementById("pauseAllAudioBtn");
+if (pauseAllAudioBtn) pauseAllAudioBtn.addEventListener("click", () => {
+  state.speakers.forEach(s => { s.playing = false; });
+  syncAudioUI();
+});
+
 buildRoomsList();
 updateViewport();
 syncUI();
+syncClimateUI();
+syncSprinklersUI();
+syncAudioUI();
 tryLoadRepoConfig();
 fetchStudioCityWeather();
 setInterval(fetchStudioCityWeather, 15 * 60 * 1000);

@@ -43,8 +43,20 @@
     </button>
   </div>
 
-  <!-- Bottom-Right: Master Power Toggle -->
-  <div class="floating-dock dock-br">
+  <!-- Bottom Center: Home Automation Dock (Climate, Sprinklers, Audio, Master Power) -->
+  <div class="floating-dock dock-bottom" id="homeAutoDock">
+    <button class="squircle-tile auto-tile" id="climateTileBtn" aria-label="Thermostat &amp; Temperatures">
+      <span class="tile-icon">🌡️</span>
+      <span class="tile-label" id="climateTileLabel">71° / --°</span>
+    </button>
+    <button class="squircle-tile auto-tile" id="sprinklerTileBtn" aria-label="Sprinklers &amp; Irrigation">
+      <span class="tile-icon">💧</span>
+      <span class="tile-label" id="sprinklerTileLabel">Sprinklers</span>
+    </button>
+    <button class="squircle-tile auto-tile" id="audioTileBtn" aria-label="Home Audio — Siri &amp; Alexa">
+      <span class="tile-icon">🎵</span>
+      <span class="tile-label" id="audioTileLabel">1 Playing</span>
+    </button>
     <button class="squircle-tile compact" id="quickOffBtn" title="Toggle all lights" aria-label="Toggle all lights">
       <span class="tile-icon-sm">⏻</span>
     </button>
@@ -210,6 +222,98 @@
     </div>
 
     <div class="rooms-scroll" id="roomsList"></div>
+  </section>
+
+  <!-- On-Demand Thermostat & Inside vs Outside Climate Sheet -->
+  <section class="floating-sheet" id="climateSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div>
+        <h2>Thermostat</h2>
+        <p class="muted" id="hvacStatusText">Auto · Holding 71°F</p>
+      </div>
+      <button class="close-btn" data-close aria-label="Close">✕</button>
+    </div>
+
+    <div class="climate-compare">
+      <div class="climate-card">
+        <span class="muted">Inside</span>
+        <strong id="insideTempVal">71°</strong>
+        <span class="climate-sub" id="insideHumVal">44% RH</span>
+      </div>
+      <div class="climate-card">
+        <span class="muted">Outside</span>
+        <strong id="outsideTempVal">--°</strong>
+        <span class="climate-sub" id="outsideDescVal">Studio City</span>
+      </div>
+    </div>
+
+    <div class="thermo-stepper">
+      <button class="step-btn" id="tempDownBtn" aria-label="Decrease target temperature">−</button>
+      <div class="thermo-target">
+        <span class="muted">Target</span>
+        <strong id="targetTempVal">71°F</strong>
+      </div>
+      <button class="step-btn" id="tempUpBtn" aria-label="Increase target temperature">+</button>
+    </div>
+
+    <div class="control-group">
+      <input type="range" id="targetTempSlider" min="60" max="82" step="1" value="71" aria-label="Target temperature" />
+    </div>
+
+    <div class="theme-row">
+      <span class="muted">Mode</span>
+      <div class="segmented" role="group" aria-label="HVAC mode">
+        <button class="seg-btn" data-hvac-mode="cool">Cool</button>
+        <button class="seg-btn" data-hvac-mode="heat">Heat</button>
+        <button class="seg-btn active" data-hvac-mode="auto">Auto</button>
+        <button class="seg-btn" data-hvac-mode="off">Off</button>
+      </div>
+    </div>
+
+    <div class="theme-row">
+      <span class="muted">Fan</span>
+      <div class="segmented" role="group" aria-label="Fan mode">
+        <button class="seg-btn active" data-fan-mode="auto">Auto</button>
+        <button class="seg-btn" data-fan-mode="on">On</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- On-Demand Sprinklers & Irrigation Sheet -->
+  <section class="floating-sheet" id="sprinklerSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div>
+        <h2>Sprinklers</h2>
+        <p class="muted" id="sprinklerStatusText">All zones off · Next run 5:30 AM</p>
+      </div>
+      <div class="sheet-header-right">
+        <button class="mini-btn" id="runAllZonesBtn">Run All</button>
+        <button class="mini-btn" id="stopAllZonesBtn">Stop</button>
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+      </div>
+    </div>
+
+    <div class="rain-banner" id="rainSkipBanner" style="display:none;">
+      🌧️ Rain detected in Studio City — Auto Rain Skip active
+    </div>
+
+    <div class="zone-list" id="sprinklerZoneList"></div>
+  </section>
+
+  <!-- On-Demand Home Audio Sheet (Apple HomePod + Echo Shows) -->
+  <section class="floating-sheet" id="audioSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div>
+        <h2>Home Audio</h2>
+        <p class="muted" id="audioStatusText">Apple Home &amp; Alexa Echo Show</p>
+      </div>
+      <div class="sheet-header-right">
+        <button class="mini-btn" id="pauseAllAudioBtn">Pause All</button>
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+      </div>
+    </div>
+
+    <div class="speaker-list" id="speakerList"></div>
   </section>
 
   <script src="app.js"></script>
