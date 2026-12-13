@@ -37,6 +37,7 @@
         speakers: {},
         camera: "",
         cameraSpotlight: "",
+        cameraVehicle: "",
         christmas: "",
         luxSensors: {},
       },
@@ -89,6 +90,7 @@
       speakers: (stored.map && stored.map.speakers) || {},
       camera: (stored.map && stored.map.camera) || "",
       cameraSpotlight: (stored.map && stored.map.cameraSpotlight) || "",
+      cameraVehicle: (stored.map && stored.map.cameraVehicle) || "",
       christmas: (stored.map && stored.map.christmas) || "",
       luxSensors: (stored.map && stored.map.luxSensors) || {},
     };
@@ -344,6 +346,7 @@
       for (const v of Object.values(this.map.speakers)) if (v) n++;
       if (this.map.camera) n++;
       if (this.map.cameraSpotlight) n++;
+      if (this.map.cameraVehicle) n++;
       if (this.map.christmas) n++;
       for (const v of Object.values(this.map.luxSensors)) if (v) n++;
       return n;
@@ -441,6 +444,10 @@
       }
       if (this.map.cameraSpotlight === eid) {
         state.camera.spotlightOn = ent.state === "on";
+        if (!silent) this.hooks.syncCameraUI();
+      }
+      if (this.map.cameraVehicle === eid) {
+        state.camera.vehicleDetected = ent.state === "on";
         if (!silent) this.hooks.syncCameraUI();
       }
       if (this.map.christmas === eid) {
@@ -670,6 +677,10 @@
         const spot = pickBest(["light", "switch"], ["reolink", "spotlight", "floodlight"]);
         if (spot) this.map.cameraSpotlight = spot;
       }
+      if (!this.map.cameraVehicle) {
+        const veh = pickBest(["binary_sensor"], ["vehicle", "car", "driveway", "reolink"]);
+        if (veh) this.map.cameraVehicle = veh;
+      }
       for (const z of this.hooks.state.sprinklers) {
         if (this.map.sprinklers[z.id]) continue;
         const hit = pickBest(["switch", "valve"], ["bhyve", "sprinkler", "irrigation", ...z.name.toLowerCase().split(/\s+/)]);
@@ -783,6 +794,9 @@
         });
         addRow("Camera Spotlight", ["light", "switch"], this.map.cameraSpotlight || "", (v) => {
           this.map.cameraSpotlight = v;
+        });
+        addRow("🚗 Driveway Car Sensor", ["binary_sensor"], this.map.cameraVehicle || "", (v) => {
+          this.map.cameraVehicle = v;
         });
         addTitle("Home Audio");
         for (const sp of this.hooks.state.speakers) {

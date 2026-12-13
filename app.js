@@ -298,9 +298,13 @@ function hydrateLayoutProps() {
     if (Array.isArray(saved.boxes)) saved.boxes.forEach((b, i) => { if (SCENE_PROPS.boxes[i]) { SCENE_PROPS.boxes[i][0] = b[0]; SCENE_PROPS.boxes[i][1] = b[1]; } });
     if (Array.isArray(saved.furniture)) saved.furniture.forEach((f, i) => { if (FURNITURE[i]) { FURNITURE[i].x = f.x; FURNITURE[i].y = f.y; } });
     if (saved.camera && typeof state !== "undefined" && state.camera) {
-      if (typeof saved.camera.x === "number") state.camera.x = saved.camera.x;
-      if (typeof saved.camera.y === "number") state.camera.y = saved.camera.y;
-      if (typeof saved.camera.angleRad === "number") state.camera.angleRad = saved.camera.angleRad;
+      // Ignore legacy default (-7.90, -0.95) so the new middle-of-overhang default takes effect
+      const isLegacyCam = Math.hypot((saved.camera.x ?? 0) - (-7.90), (saved.camera.y ?? 0) - (-0.95)) < 0.05;
+      if (!isLegacyCam) {
+        if (typeof saved.camera.x === "number") state.camera.x = saved.camera.x;
+        if (typeof saved.camera.y === "number") state.camera.y = saved.camera.y;
+        if (typeof saved.camera.angleRad === "number") state.camera.angleRad = saved.camera.angleRad;
+      }
     }
   } catch {}
 }
@@ -481,11 +485,13 @@ const state = {
   christmasOn: true,
   christmasGlow: 1.0,
   camera: {
-    x: -7.90,
-    y: -0.95,
-    angleRad: 138 * Math.PI / 180,
+    x: -7.22,
+    y: -2.95,
+    angleRad: 180 * Math.PI / 180,
     spotlightOn: false,
     spotlightGlow: 0,
+    vehicleDetected: true,
+    carAlpha: 1.0,
     visionMode: "auto", // auto | ir | color
     micActive: false,
     sirenActive: false,
@@ -1698,11 +1704,12 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Top-Down SUV parked on the Driveway
-  {
+  // Top-Down SUV parked on the Driveway (shown when Reolink camera sees a vehicle, fades out when clear)
+  if (state.camera.carAlpha > 0.01) {
     const sx = SCENE_PROPS.suv.x, sy = SCENE_PROPS.suv.y;
     const sw = 4.15, sh = 1.90;
     ctx.save();
+    ctx.globalAlpha = state.camera.carAlpha;
     ctx.translate(sx, sy);
 
     // Soft under-car shadow
@@ -2306,10 +2313,11 @@ function drawScene() {
   // Architectural Front Roof Overhang (Porch & Garage eave line x: -8.30 .. -6.15, y: -7.05 .. 1.08)
   {
     ctx.save();
-    ctx.fillStyle = dayFac > 0.35 ? "rgba(255, 248, 236, 0.08)" : "rgba(180, 204, 240, 0.05)";
+    const overhangFill = mixRgb([20, 24, 34], [84, 74, 62], dayFac);
+    ctx.fillStyle = rgba(overhangFill, 0.80);
     ctx.fillRect(-8.30, -7.05, 2.15, 8.13);
-    ctx.strokeStyle = rgba(wallRim, 0.55);
-    ctx.lineWidth = 0.055;
+    ctx.strokeStyle = rgba(wallRim, 0.78);
+    ctx.lineWidth = 0.06;
     ctx.setLineDash([0.22, 0.14]);
     ctx.beginPath();
     ctx.moveTo(-6.15, 1.08);
@@ -2523,20 +2531,17 @@ function drawScene() {
     ctx.closePath();
     ctx.fill();
 
-    // Camera housing badge
+    // Clean minimal camera housing (no outline, no light-blue dot)
     ctx.save();
     ctx.translate(camCfg.x, camCfg.y);
     ctx.rotate(camCfg.angleRad);
-    ctx.fillStyle = "rgba(12, 18, 30, 0.88)";
-    ctx.strokeStyle = camOpen ? "rgba(128, 218, 255, 0.95)" : "rgba(220, 236, 255, 0.72)";
-    ctx.lineWidth = 0.045;
+    ctx.fillStyle = "rgba(12, 18, 30, 0.90)";
     drawRoundedRect(ctx, -0.22, -0.15, 0.42, 0.30, 0.08);
     ctx.fill();
-    ctx.stroke();
-    // Lens barrel
-    ctx.fillStyle = "#8cd6ff";
+    // Subtle dark lens barrel
+    ctx.fillStyle = "rgba(32, 40, 56, 0.92)";
     ctx.beginPath();
-    ctx.arc(0.18, 0, 0.07, 0, Math.PI * 2);
+    ctx.arc(0.18, 0, 0.065, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -2823,6 +2828,7 @@ function animate(nowMs) {
   const k = Math.min(1, dt * 9.0);
   state.christmasGlow = lerp(state.christmasGlow, state.christmasOn ? 1 : 0, k);
   state.camera.spotlightGlow = lerp(state.camera.spotlightGlow, state.camera.spotlightOn ? 1 : 0, k);
+  state.camera.carAlpha = lerp(state.camera.carAlpha, state.camera.vehicleDetected ? 1 : 0, k);
   lightTapPulse.alpha = Math.max(0, lightTapPulse.alpha - dt * 3.4);
   for (const r of state.rooms) {
     // (existing room animations)
@@ -4484,8 +4490,20 @@ function syncCameraUI() {
     const modeTag = c.visionMode === "ir" ? "IR Night" : (c.visionMode === "color" ? "ColorX" : "Auto");
     camStatusText.textContent = `LIVE · 4K HD · ${c.spotlightOn ? "Spotlight On" : modeTag}`;
   }
+  if (camAiBadge) {
+    camAiBadge.textContent = c.vehicleDetected ? "AI · Car in Driveway" : "AI · Driveway Clear";
+    camAiBadge.style.cursor = "pointer";
+    camAiBadge.title = "Driven by Reolink vehicle sensor (click to preview)";
+  }
   document.querySelectorAll(".seg-btn[data-cam-vision]").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.camVision === c.visionMode);
+  });
+}
+
+if (camAiBadge) {
+  camAiBadge.addEventListener("click", () => {
+    state.camera.vehicleDetected = !state.camera.vehicleDetected;
+    syncCameraUI();
   });
 }
 

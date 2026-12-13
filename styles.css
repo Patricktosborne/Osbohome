@@ -79,7 +79,7 @@ html, body {
   cursor: crosshair;
 }
 
-/* Borderless Bold Clock, Date & Live Weather — Bottom-Left (Landscape) / Top-Left (Portrait) */
+/* Borderless Bold Clock, Date & Live Weather — Upper-Right Backyard (Landscape) / Top-Left (Portrait) */
 .driveway-hero {
   position: fixed;
   z-index: 18;
@@ -91,22 +91,31 @@ html, body {
   pointer-events: none;
   transition: opacity 0.28s ease,
               top 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              right 0.42s cubic-bezier(0.22, 1, 0.36, 1),
               bottom 0.42s cubic-bezier(0.22, 1, 0.36, 1),
               left 0.42s cubic-bezier(0.22, 1, 0.36, 1),
               transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html[data-orientation="landscape"] .driveway-hero {
-  left: max(22px, env(safe-area-inset-left));
-  bottom: max(20px, env(safe-area-inset-bottom));
-  top: auto;
+  top: max(18px, env(safe-area-inset-top));
+  right: calc(max(14px, env(safe-area-inset-right)) + 258px);
+  left: auto;
+  bottom: auto;
+  align-items: flex-end;
   transform: none;
+}
+
+html[data-orientation="landscape"] .driveway-clock {
+  text-align: right;
 }
 
 html[data-orientation="portrait"] .driveway-hero {
   left: max(18px, env(safe-area-inset-left));
   top: max(14px, env(safe-area-inset-top));
+  right: auto;
   bottom: auto;
+  align-items: flex-start;
   transform: none;
 }
 
