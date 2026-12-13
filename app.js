@@ -107,7 +107,7 @@ const DEFAULT_ROOM_DEFS = [
     rect: [-0.05, -5.80, 3.50, -1.18],
     fixtures: [
       { id: "pendant",      name: "Drum Pendant",      haEntity: "light.dining_room_hue_color_downlight_1", pts: [[1.7, -3.5, 4.0]], on: true },
-      { id: "dining_fairy", name: "Window Fairy Plug", kind: "fairy", strand: [0.68, -5.72, 2.62, -5.72, 10, 1.65, -5.20], pts: [[1.65, -5.72, 2.3]], hex: "#ffd484", brightness: 0.90, on: false },
+      { id: "dining_fairy", name: "Window Fairy Plug", kind: "fairy", strand: [0.68, -5.38, 2.62, -5.38, 10, 1.65, -4.90], pts: [[1.65, -5.38, 2.3]], hex: "#ffd484", brightness: 0.90, on: false },
     ],
     brightness: 0.85, hex: "#ffd49e",
   },
@@ -387,6 +387,15 @@ function hydrateRooms(defs) {
     if (ov && Array.isArray(ov.fixtures)) {
       if (!migratedFromV6) {
         srcFixtures = ov.fixtures;
+        // Ensure the dining room fairy lights move up off the south wall even in cached v10 storage
+        if (def.id === "Dining_Room") {
+          srcFixtures = srcFixtures.map(fx => {
+            if (fx.id === "dining_fairy" && Array.isArray(fx.strand) && fx.strand[1] <= -5.60) {
+              return { ...fx, strand: [0.68, -5.38, 2.62, -5.38, 10, 1.65, -4.90], pts: [[1.65, -5.38, 2.3]] };
+            }
+            return fx;
+          });
+        }
         // Ensure the non-smart washer/dryer & back-door light stays off & unlinked even in cached v10 storage
         if (def.id === "Kitchen") {
           srcFixtures = srcFixtures.map(fx => {
@@ -495,6 +504,14 @@ const state = {
     visionMode: "auto", // auto | ir | color
     micActive: false,
     sirenActive: false,
+  },
+  nowPlaying: {
+    playing: false,
+    title: "",
+    artist: "",
+    source: "",
+    artworkUrl: "",
+    entityId: "",
   },
   weather: {
     temp: null, feels: null, hi: null, lo: null, hum: null, wind: null,
@@ -3531,7 +3548,7 @@ function setOpenSheet(which) {
   popoverScrim.classList.toggle("open", which !== null);
   popoverScrim.classList.toggle("room-focus", which === "room");
 
-  weatherTileBtn.classList.toggle("active", which === "weather");
+  weatherTileBtn.classList.toggle("active", which === "climate" || which === "weather");
   scenesTileBtn.classList.toggle("active", which === "scenes");
   if (homeSettingsBtn) homeSettingsBtn.classList.toggle("active", which === "settings");
   if (cameraTileBtn) cameraTileBtn.classList.toggle("active", which === "camera");
@@ -3544,7 +3561,7 @@ popoverScrim.addEventListener("click", () => setOpenSheet(null));
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => setOpenSheet(null)));
 
 timeTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "time" ? null : "time"));
-weatherTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "weather" ? null : "weather"));
+weatherTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "climate" ? null : "climate"));
 scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "scenes" ? null : "scenes"));
 if (homeSettingsBtn) homeSettingsBtn.addEventListener("click", () => {
   syncHomeSettingsUI();
@@ -4068,6 +4085,7 @@ function syncSprinklersUI() {
     sprinklerTileLabel.textContent = active.length ? `${active.length} Running` : "Sprinklers";
   }
   if (sprinklerTileBtn) sprinklerTileBtn.classList.toggle("auto-active", active.length > 0);
+  syncHeroActivityUI();
   if (statusEl) {
     statusEl.textContent = active.length
       ? `Watering ${active.map(z => z.name).join(", ")}`
@@ -4139,6 +4157,7 @@ function syncAudioUI() {
       : "Audio";
   }
   if (audioTileBtn) audioTileBtn.classList.toggle("audio-active", playing.length > 0);
+  syncHeroActivityUI();
   if (statusEl) {
     statusEl.textContent = playing.length
       ? `Playing on ${playing.map(s => s.name.split(" · ")[0]).join(", ")}`
@@ -4879,6 +4898,74 @@ if (savePresetBtn) {
   });
 }
 
+const heroSprinklerPill = document.getElementById("heroSprinklerPill");
+const heroSprinklerText = document.getElementById("heroSprinklerText");
+const heroMusicPill = document.getElementById("heroMusicPill");
+const heroMusicArt = document.getElementById("heroMusicArt");
+const heroMusicIcon = document.getElementById("heroMusicIcon");
+const heroMusicTitle = document.getElementById("heroMusicTitle");
+const heroMusicSub = document.getElementById("heroMusicSub");
+
+function syncHeroActivityUI() {
+  // 1. Sprinkler indicator under Weather (only shown when watering)
+  if (heroSprinklerPill) {
+    const activeZones = state.sprinklers.filter(z => z.on);
+    if (activeZones.length > 0) {
+      heroSprinklerPill.style.display = "inline-flex";
+      if (heroSprinklerText) {
+        heroSprinklerText.textContent = activeZones.length === 1
+          ? `${activeZones[0].name} · ${fmtTimer(activeZones[0].remainingSec)}`
+          : `${activeZones.length} Zones Watering`;
+      }
+    } else {
+      heroSprinklerPill.style.display = "none";
+    }
+  }
+
+  // 2. Music / Apple TV Now Playing indicator + live HA album artwork under Weather
+  if (heroMusicPill) {
+    const np = state.nowPlaying;
+    const localPlaying = state.speakers.find(s => s.playing);
+    if (np && np.playing) {
+      heroMusicPill.style.display = "inline-flex";
+      if (heroMusicTitle) heroMusicTitle.textContent = np.title || np.source || "Playing";
+      if (heroMusicSub) heroMusicSub.textContent = np.artist && np.artist !== np.title ? np.artist : (np.source || "");
+      if (heroMusicArt && np.artworkUrl) {
+        if (heroMusicArt.dataset.src !== np.artworkUrl) {
+          heroMusicArt.dataset.src = np.artworkUrl;
+          heroMusicArt.src = np.artworkUrl;
+        }
+        heroMusicArt.style.display = "block";
+        if (heroMusicIcon) heroMusicIcon.style.display = "none";
+      } else {
+        if (heroMusicArt) heroMusicArt.style.display = "none";
+        if (heroMusicIcon) heroMusicIcon.style.display = "inline";
+      }
+    } else if (localPlaying) {
+      heroMusicPill.style.display = "inline-flex";
+      const track = localPlaying.tracks[localPlaying.trackIdx % localPlaying.tracks.length] || "Playing";
+      const parts = track.split(" — ");
+      if (heroMusicTitle) heroMusicTitle.textContent = parts[1] || parts[0];
+      if (heroMusicSub) heroMusicSub.textContent = parts[1] ? parts[0] : localPlaying.name.split(" · ")[0];
+      if (heroMusicArt) heroMusicArt.style.display = "none";
+      if (heroMusicIcon) heroMusicIcon.style.display = "inline";
+    } else {
+      heroMusicPill.style.display = "none";
+    }
+  }
+}
+
+if (heroSprinklerPill) {
+  heroSprinklerPill.addEventListener("click", () => {
+    setOpenSheet(state.openSheet === "sprinklers" ? null : "sprinklers");
+  });
+}
+if (heroMusicPill) {
+  heroMusicPill.addEventListener("click", () => {
+    setOpenSheet(state.openSheet === "audio" ? null : "audio");
+  });
+}
+
 hydrateLayoutProps();
 buildRoomsList();
 updateViewport();
@@ -4889,6 +4976,7 @@ syncAudioUI();
 syncCameraUI();
 syncSensorsUI();
 syncHomeSettingsUI();
+syncHeroActivityUI();
 renderPresetDock();
 if (window.osbohomeHA) {
   window.osbohomeHA.init({
@@ -4900,6 +4988,7 @@ if (window.osbohomeHA) {
     syncCameraUI,
     syncSensorsUI,
     syncChristmasUI,
+    syncHeroActivityUI,
   });
 }
 tryLoadRepoConfig();

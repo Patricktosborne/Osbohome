@@ -359,6 +359,7 @@
       for (const ent of Object.values(this.entities)) {
         this.applyEntityState(ent, true);
       }
+      this.syncNowPlaying();
       if (this.hooks) {
         this.hooks.syncUI();
         this.hooks.syncClimateUI();
@@ -367,6 +368,45 @@
         this.hooks.syncCameraUI();
         this.hooks.syncSensorsUI();
       }
+    },
+
+    syncNowPlaying() {
+      if (!this.hooks || !this.hooks.state) return;
+      const state = this.hooks.state;
+      // Find any playing media_player in Home Assistant (Apple TV, HomePod, Sonos, Echo, etc.)
+      let best = null;
+      let bestScore = -1;
+      for (const ent of Object.values(this.entities)) {
+        if (!ent || !ent.entity_id || !ent.entity_id.startsWith("media_player.")) continue;
+        if (ent.state !== "playing") continue;
+        const a = ent.attributes || {};
+        let score = 1;
+        if (a.media_title) score += 4;
+        if (a.media_artist) score += 3;
+        if (a.entity_picture) score += 3;
+        if ((a.media_content_type || "").toLowerCase() === "music") score += 4;
+        if (score > bestScore) {
+          bestScore = score;
+          best = ent;
+        }
+      }
+      if (best) {
+        const a = best.attributes || {};
+        const fn = a.friendly_name || best.entity_id;
+        const pic = a.entity_picture || "";
+        const artUrl = pic ? (pic.startsWith("http") ? pic : `${this.url}${pic}`) : "";
+        state.nowPlaying = {
+          playing: true,
+          title: a.media_title || a.app_name || fn,
+          artist: a.media_artist || a.media_album_name || fn,
+          source: fn,
+          artworkUrl: artUrl,
+          entityId: best.entity_id,
+        };
+      } else {
+        state.nowPlaying = { playing: false, title: "", artist: "", source: "", artworkUrl: "", entityId: "" };
+      }
+      if (this.hooks.syncHeroActivityUI) this.hooks.syncHeroActivityUI();
     },
 
     applyEntityState(ent, silent = false) {
@@ -436,6 +476,9 @@
           sp.trackIdx = 0;
         }
         if (!silent) this.hooks.syncAudioUI();
+      }
+      if (eid.startsWith("media_player.") && !silent) {
+        this.syncNowPlaying();
       }
 
       // 5. Reolink Camera, Spotlight & Christmas Tree (Twinkly)

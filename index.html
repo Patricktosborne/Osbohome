@@ -17,73 +17,72 @@
     <canvas id="floorplanCanvas"></canvas>
   </div>
 
-  <!-- Borderless Floating Clock, Date & Live Weather positioned over the Driveway -->
-  <div class="driveway-hero" id="drivewayHero">
-    <button class="driveway-clock" id="timeTileBtn" aria-label="Time &amp; Sun Controls">
-      <div class="clock-hero-time" id="heroClock">1:40 PM</div>
-      <div class="clock-hero-date" id="heroDate">Sat, Dec 12</div>
-    </button>
-    <button class="driveway-weather" id="weatherTileBtn" aria-label="Studio City Weather">
-      <span class="dw-icon" id="weatherTileIcon">🌤️</span>
-      <span class="dw-temp" id="weatherTileTemp">--°</span>
-      <span class="dw-sep">·</span>
-      <span class="dw-cond" id="weatherTileCond">Studio City</span>
-    </button>
-  </div>
-
-  <!-- Top-Right: 4 Main Squircles + 4-Squares-Wide Saveable Preset Stack Underneath -->
-  <div class="dock-tr-wrap">
-    <div class="floating-dock dock-tr">
-      <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Toggle Christmas Lights" title="Christmas Lights">
-        <span class="tile-icon">🎄</span>
-        <span class="tile-label" id="christmasLabel">Xmas</span>
+  <!-- Top-Right Corner Stack: Huge Clock, Date, Weather, Live Activity (Sprinklers & Music Art), + 4 Squircles & Presets -->
+  <div class="top-right-stack" id="topRightStack">
+    <div class="driveway-hero" id="drivewayHero">
+      <button class="driveway-clock" id="timeTileBtn" aria-label="Time &amp; Sun Controls">
+        <div class="clock-hero-time" id="heroClock">1:40 PM</div>
+        <div class="clock-hero-date" id="heroDate">Sat, Dec 12</div>
       </button>
-      <button class="squircle-tile" id="adminModeBtn" aria-label="Toggle Interactive Admin Mode" title="Admin Mode: Move, Delete &amp; Adjust Light Height">
-        <span class="tile-icon">🛠️</span>
-        <span class="tile-label" id="adminModeLabel">Admin</span>
+      <button class="driveway-weather" id="weatherTileBtn" aria-label="Weather &amp; Thermostat">
+        <span class="dw-icon" id="weatherTileIcon">🌤️</span>
+        <span class="dw-temp" id="weatherTileTemp">--°</span>
+        <span class="dw-sep">·</span>
+        <span class="dw-cond" id="weatherTileCond">Studio City</span>
       </button>
-      <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
-        <span class="tile-icon">✦</span>
-        <span class="tile-label" id="countTileText">5 on</span>
-      </button>
-      <button class="squircle-tile" id="homeSettingsBtn" aria-label="Full Home Settings">
-        <span class="tile-icon">⚙</span>
-        <span class="tile-label">Home</span>
-      </button>
-    </div>
-
-    <div class="preset-dock" id="presetDock" aria-label="Saved lighting presets">
-      <div class="preset-dock-list" id="presetDockList"></div>
-      <div class="preset-add-inline" id="presetAddInline" style="display:none;">
-        <input class="preset-inline-input" id="presetInlineInput" type="text" placeholder="Preset name…" maxlength="24" aria-label="Preset name" />
-        <button class="preset-inline-ok" id="presetInlineSaveBtn" aria-label="Save preset">✓</button>
-        <button class="preset-inline-cancel" id="presetInlineCancelBtn" aria-label="Cancel">✕</button>
+      <div class="hero-activity-strip" id="heroActivityStrip" aria-live="polite">
+        <button class="hero-activity-pill hero-sprinkler-pill" id="heroSprinklerPill" style="display:none;" aria-label="Active Sprinklers">
+          <span class="hap-icon">💧</span>
+          <span class="hap-text" id="heroSprinklerText">Sprinklers On</span>
+        </button>
+        <button class="hero-activity-pill hero-music-pill" id="heroMusicPill" style="display:none;" aria-label="Now Playing">
+          <img class="hap-art" id="heroMusicArt" alt="Album artwork" style="display:none;" />
+          <span class="hap-icon" id="heroMusicIcon">🎵</span>
+          <span class="hap-music-meta">
+            <span class="hap-title" id="heroMusicTitle">Playing</span>
+            <span class="hap-sub" id="heroMusicSub"></span>
+          </span>
+        </button>
       </div>
-      <button class="preset-wide-btn preset-add-btn" id="quickAddPresetBtn" aria-label="Save current lights as new preset">
-        <span class="preset-plus">＋</span>
-        <span>Save Preset</span>
-      </button>
+    </div>
+
+    <div class="dock-tr-wrap">
+      <div class="floating-dock dock-tr">
+        <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Toggle Christmas Lights" title="Christmas Lights">
+          <span class="tile-icon">🎄</span>
+          <span class="tile-label" id="christmasLabel">Xmas</span>
+        </button>
+        <button class="squircle-tile" id="adminModeBtn" aria-label="Toggle Interactive Admin Mode" title="Admin Mode: Move, Delete &amp; Adjust Light Height">
+          <span class="tile-icon">🛠️</span>
+          <span class="tile-label" id="adminModeLabel">Admin</span>
+        </button>
+        <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
+          <span class="tile-icon">✦</span>
+          <span class="tile-label" id="countTileText">5 on</span>
+        </button>
+        <button class="squircle-tile" id="homeSettingsBtn" aria-label="Full Home Settings">
+          <span class="tile-icon">⚙</span>
+          <span class="tile-label">Home</span>
+        </button>
+      </div>
+
+      <div class="preset-dock" id="presetDock" aria-label="Saved lighting presets">
+        <div class="preset-dock-list" id="presetDockList"></div>
+        <div class="preset-add-inline" id="presetAddInline" style="display:none;">
+          <input class="preset-inline-input" id="presetInlineInput" type="text" placeholder="Preset name…" maxlength="24" aria-label="Preset name" />
+          <button class="preset-inline-ok" id="presetInlineSaveBtn" aria-label="Save preset">✓</button>
+          <button class="preset-inline-cancel" id="presetInlineCancelBtn" aria-label="Cancel">✕</button>
+        </div>
+        <button class="preset-wide-btn preset-add-btn" id="quickAddPresetBtn" aria-label="Save current lights as new preset">
+          <span class="preset-plus">＋</span>
+          <span>Save Preset</span>
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- Bottom Center: Home Automation Dock (Camera, Climate, Sprinklers, Audio, Master Power) -->
-  <div class="floating-dock dock-bottom" id="homeAutoDock">
-    <button class="squircle-tile auto-tile" id="cameraTileBtn" aria-label="Reolink Front Yard Camera">
-      <span class="tile-icon">📹</span>
-      <span class="tile-label" id="cameraTileLabel">Front Cam</span>
-    </button>
-    <button class="squircle-tile auto-tile" id="climateTileBtn" aria-label="Thermostat &amp; Temperatures">
-      <span class="tile-icon">🌡️</span>
-      <span class="tile-label" id="climateTileLabel">71° / --°</span>
-    </button>
-    <button class="squircle-tile auto-tile" id="sprinklerTileBtn" aria-label="Sprinklers &amp; Irrigation">
-      <span class="tile-icon">💧</span>
-      <span class="tile-label" id="sprinklerTileLabel">Sprinklers</span>
-    </button>
-    <button class="squircle-tile auto-tile" id="audioTileBtn" aria-label="Home Audio — Siri &amp; Alexa">
-      <span class="tile-icon">🎵</span>
-      <span class="tile-label" id="audioTileLabel">1 Playing</span>
-    </button>
+  <!-- Bottom Right: Compact Master Power Button -->
+  <div class="floating-dock dock-br" id="homeAutoDock">
     <button class="squircle-tile compact" id="quickOffBtn" title="Toggle all lights" aria-label="Toggle all lights">
       <span class="tile-icon-sm">⏻</span>
     </button>
