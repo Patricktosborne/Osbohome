@@ -1096,7 +1096,8 @@ function positionDrivewayClock() {
   if (!stack || !view.vw || !view.vh) return;
 
   // Compute exact screen bounding box of the open backyard corner (x: 3.50..10.15, y: -0.36..7.50)
-  // Works seamlessly in BOTH landscape (horizontal) and portrait (vertical 90°-rotated) modes!
+  // Scales EVERYTHING (clock, date/weather, music pill, 3 buttons, preset) proportionally inside boxW x boxH
+  // so it NEVER overflows over the Boys Room or Playroom — even on compact iPhone landscape screens!
   const c0 = worldToScreen(3.50,  7.50);
   const c1 = worldToScreen(10.15, 7.50);
   const c2 = worldToScreen(10.15, -0.36);
@@ -1104,33 +1105,45 @@ function positionDrivewayClock() {
   const boxLeft   = Math.min(c0.x, c1.x, c2.x, c3.x);
   const boxRight  = Math.max(c0.x, c1.x, c2.x, c3.x);
   const boxTop    = Math.min(c0.y, c1.y, c2.y, c3.y);
-  const boxW      = Math.max(190, Math.round(boxRight - boxLeft - 14));
+  const boxBottom = Math.max(c0.y, c1.y, c2.y, c3.y);
+  const boxW      = Math.max(96, Math.round(boxRight - boxLeft - 10));
+  const boxH      = Math.max(96, Math.round(boxBottom - boxTop - 6));
 
-  const rightPad = Math.max(12, Math.round(view.vw - boxRight));
-  // Align the top of the clock digits flush with the top wall of the house
-  const topPx = Math.max(8, Math.round(boxTop - 8));
+  const rightPad = Math.max(8, Math.round(view.vw - boxRight));
+  const topPx = Math.max(6, Math.round(boxTop - Math.min(6, boxH * 0.025)));
 
   stack.style.top = `${topPx}px`;
   stack.style.right = `${rightPad}px`;
   stack.style.width = `${boxW}px`;
   stack.style.maxWidth = `${boxW}px`;
 
-  // Dynamically scale clock (without AM/PM!) + date/weather + 3 corner buttons to boldly fill the backyard square
+  // Fit-constrained sizing using BOTH boxW and boxH so short iPhone landscape viewports stay crisp & inside the box
+  const fitRef = Math.min(boxW, boxH * 0.92);
+  const clockPx = clamp(Math.round(Math.min(boxW * 0.34, boxH * 0.30)), 24, 148);
+  const subPx   = clamp(Math.round(Math.min(boxW * 0.044, boxH * 0.048)), 8, 20);
+  const tileH   = clamp(Math.round(Math.min(boxW * 0.22, boxH * 0.19)), 28, 86);
+  const presetH = clamp(Math.round(tileH * 0.56), 20, 44);
+  const iconSz  = clamp(Math.round(tileH * 0.33), 11, 26);
+  const lblSz   = clamp(Math.round(Math.min(tileH * 0.19, boxW * 0.042)), 8, 13);
+  const gapPx   = clamp(Math.round(fitRef * 0.024), 3, 10);
+  const btnGap  = clamp(Math.round(boxW * 0.028), 4, 10);
+  const tileRad = clamp(Math.round(tileH * 0.26), 9, 18);
+
   const timeEl = document.getElementById("heroClock");
   const dateEl = document.getElementById("heroDate");
   const wxEl = document.getElementById("weatherTileBtn");
-  const clockPx = clamp(Math.round(boxW * 0.35), 44, 150);
-  const subPx = clamp(Math.round(boxW * 0.052), 12, 23);
-  const tileH = clamp(Math.round(boxW * 0.23), 52, 92);
-  const iconSz = clamp(Math.round(tileH * 0.32), 17, 28);
-  const lblSz = clamp(Math.round(tileH * 0.175), 10, 14);
-
   if (timeEl) timeEl.style.fontSize = `${clockPx}px`;
   if (dateEl) dateEl.style.fontSize = `${subPx}px`;
   if (wxEl) wxEl.style.fontSize = `${subPx}px`;
   stack.style.setProperty("--tr-tile-h", `${tileH}px`);
+  stack.style.setProperty("--tr-preset-h", `${presetH}px`);
   stack.style.setProperty("--tr-icon-sz", `${iconSz}px`);
   stack.style.setProperty("--tr-lbl-sz", `${lblSz}px`);
+  stack.style.setProperty("--tr-gap", `${gapPx}px`);
+  stack.style.setProperty("--tr-sub-gap", `${Math.max(1, Math.round(gapPx * 0.4))}px`);
+  stack.style.setProperty("--tr-btn-gap", `${btnGap}px`);
+  stack.style.setProperty("--tr-tile-rad", `${tileRad}px`);
+  stack.style.setProperty("--tr-pill-pad", tileH < 40 ? "2px 6px" : "4px 9px 4px 6px");
 }
 
 function zoomToRoom(room) {
@@ -1292,10 +1305,10 @@ function drawScene() {
   const woodDeck = mixRgb(mixRgb([9, 10, 12], deckDayCol, dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
 
   ectx.fillStyle = rgba(yardLawn, 1);
-  ectx.fillRect(-18, -12, 36, 26);
+  ectx.fillRect(-60, -40, 120, 80);
 
   ectx.fillStyle = rgba(concrete, 1);
-  ectx.fillRect(-18, -7.15, 11.85, 5.75);
+  ectx.fillRect(-60, -7.15, 53.85, 5.75);
   ectx.fillRect(-8.30, -1.32, 2.15, 2.40);
   ectx.fillRect(1.50, -1.20, 2.04, 4.78);
   ectx.fillStyle = rgba(woodDeck, 1);
@@ -1312,10 +1325,10 @@ function drawScene() {
 
     tc.save();
     tc.globalAlpha *= alphaMul;
-    // 1. Matching-lightness Driveway & Front Walkway (scooted up with planting gap, extending smoothly off-frame left, no slab lines)
+    // 1. Matching-lightness Driveway & Front Walkway (scooted up with planting gap, extending seamlessly off-frame left, no slab lines)
     tc.fillStyle = rgba(extPavingFill, lerp(0.32, 0.40, dayFac));
-    tc.fillRect(-22.0, -7.15, 15.85, 5.75);  // Driveway (y: -7.15 .. -1.40)
-    tc.fillRect(-22.0, -0.96, 13.75, 0.90);  // Walkway (y: -0.96 .. -0.06 — clean 0.44m gap above driveway!)
+    tc.fillRect(-60.0, -7.15, 53.85, 5.75);  // Driveway (y: -7.15 .. -1.40)
+    tc.fillRect(-60.0, -0.96, 51.75, 0.90);  // Walkway (y: -0.96 .. -0.06 — clean 0.44m gap above driveway!)
     tc.fillRect(-8.30, -1.32,  2.15, 2.40);  // Front porch landing pad
 
     // 2. Generous, randomized front yard bushes (big & small organic clusters filling ~3x more front yard bed space)
