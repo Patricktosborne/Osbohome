@@ -2121,9 +2121,10 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Christmas Tree (left of Living Room fireplace) + Front-of-House Multicolor String Lights
-  if (state.christmasGlow > 0.005) {
+  // Christmas Tree (always visible silhouette at (-0.78, -0.58) so it can be clicked ON/OFF independently of Living Room!)
+  {
     const cg = state.christmasGlow;
+    const tx = -0.78, ty = -0.58;
     const xmasCols = [
       [255, 62, 78],   // Ruby Red
       [48, 226, 118],  // Emerald Green
@@ -2132,11 +2133,9 @@ function drawScene() {
       [226, 98, 255],  // Berry Magenta
     ];
 
-    // 1. Living Room Christmas Tree to the left of the fireplace (-0.78, -0.58)
-    const tx = -0.78, ty = -0.58;
     const lr = state.rooms.find(r => r.id === "Living_Room");
     ctx.save();
-    if (lr) {
+    if (lr && cg > 0.005) {
       const [lx0, ly0, lx1, ly1] = lr.rect;
       ctx.beginPath(); ctx.rect(lx0, ly0, lx1 - lx0, ly1 - ly0); ctx.clip();
 
@@ -2163,13 +2162,14 @@ function drawScene() {
       ctx.restore();
     }
 
-    // Tree drop shadow
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.34 * cg})`;
+    // Tree drop shadow (always visible)
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.24 + 0.12 * cg})`;
     ctx.beginPath(); ctx.arc(tx + 0.07, ty - 0.07, 0.60, 0, Math.PI * 2); ctx.fill();
 
-    // Layered scalloped evergreen boughs (top-down silhouette)
+    // Layered scalloped evergreen boughs (dim evergreen when off, vibrant when lit)
+    const treeVis = lerp(0.58, 1.0, cg);
     const drawBoughLayer = (rad, lobes, rot, fillRgb) => {
-      ctx.fillStyle = rgba(fillRgb, cg);
+      ctx.fillStyle = rgba(fillRgb.map(v => v * treeVis), 0.96);
       ctx.beginPath();
       const steps = lobes * 2;
       for (let i = 0; i <= steps; i++) {
@@ -2185,71 +2185,75 @@ function drawScene() {
     drawBoughLayer(0.42, 9,  0.48, [26, 90, 52]);
     drawBoughLayer(0.27, 7,  0.82, [38, 116, 66]);
 
-    // Twinkling multicolor lights on the Christmas tree
-    ctx.save();
-    ctx.globalCompositeOperation = "screen";
-    for (let i = 0; i < 14; i++) {
-      const ring = i < 8 ? 0.41 : 0.24;
-      const ang = (i < 8 ? (i / 8) : ((i - 8) / 6)) * Math.PI * 2 + (i < 8 ? 0.2 : 0.6);
-      const bx = tx + Math.cos(ang) * ring;
-      const by = ty + Math.sin(ang) * ring;
-      const col = xmasCols[i % xmasCols.length];
-      const tw = 0.68 + 0.32 * Math.sin(nowSec * 3.4 + i * 1.37);
-      const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.24);
-      bg.addColorStop(0, rgba(col, 0.85 * tw * cg));
-      bg.addColorStop(1, rgba(col, 0));
-      ctx.fillStyle = bg;
-      ctx.beginPath(); ctx.arc(bx, by, 0.24, 0, Math.PI * 2); ctx.fill();
+    // Twinkling multicolor lights & star topper on the Christmas tree (only when ON)
+    if (cg > 0.005) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 14; i++) {
+        const ring = i < 8 ? 0.41 : 0.24;
+        const ang = (i < 8 ? (i / 8) : ((i - 8) / 6)) * Math.PI * 2 + (i < 8 ? 0.2 : 0.6);
+        const bx = tx + Math.cos(ang) * ring;
+        const by = ty + Math.sin(ang) * ring;
+        const col = xmasCols[i % xmasCols.length];
+        const tw = 0.68 + 0.32 * Math.sin(nowSec * 3.4 + i * 1.37);
+        const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.24);
+        bg.addColorStop(0, rgba(col, 0.85 * tw * cg));
+        bg.addColorStop(1, rgba(col, 0));
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.arc(bx, by, 0.24, 0, Math.PI * 2); ctx.fill();
 
-      ctx.fillStyle = rgba([255, 248, 232], 0.92 * tw * cg);
-      ctx.beginPath(); ctx.arc(bx, by, 0.042, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = rgba([255, 248, 232], 0.92 * tw * cg);
+        ctx.beginPath(); ctx.arc(bx, by, 0.042, 0, Math.PI * 2); ctx.fill();
+      }
+      // Glowing golden star topper
+      const starGlow = ctx.createRadialGradient(tx, ty, 0.01, tx, ty, 0.28);
+      starGlow.addColorStop(0, rgba([255, 236, 140], 0.95 * cg));
+      starGlow.addColorStop(1, rgba([255, 200, 80], 0));
+      ctx.fillStyle = starGlow;
+      ctx.beginPath(); ctx.arc(tx, ty, 0.28, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgba([255, 248, 205], 0.98 * cg);
+      ctx.beginPath(); ctx.arc(tx, ty, 0.068, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
-    // Glowing golden star topper
-    const starGlow = ctx.createRadialGradient(tx, ty, 0.01, tx, ty, 0.28);
-    starGlow.addColorStop(0, rgba([255, 236, 140], 0.95 * cg));
-    starGlow.addColorStop(1, rgba([255, 200, 80], 0));
-    ctx.fillStyle = starGlow;
-    ctx.beginPath(); ctx.arc(tx, ty, 0.28, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = rgba([255, 248, 205], 0.98 * cg);
-    ctx.beginPath(); ctx.arc(tx, ty, 0.068, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
     ctx.restore();
 
     // 2. Front-of-House Multicolor String Lights (eaves & left edge of front roof overhang)
-    const frontSegments = [
-      [-11.98, 7.45, -11.98, 3.05], // Primary Bedroom west facade
-      [-11.98, 3.05,  -8.16, 3.05], // Primary Bedroom front step
-      [ -8.16, 3.05,  -8.16, 1.08], // Foyer west facade
-      [ -8.32, 1.08,  -8.32,-7.05], // Left edge of front roof overhang (porch & garage)
-    ];
-    ctx.save();
-    ctx.globalCompositeOperation = "screen";
-    let bulbIdx = 0;
-    for (const [sx0, sy0, sx1, sy1] of frontSegments) {
-      const len = Math.hypot(sx1 - sx0, sy1 - sy0);
-      const count = Math.max(2, Math.round(len / 0.44));
-      for (let i = 0; i <= count; i++) {
-        const t = i / count;
-        const bx = lerp(sx0, sx1, t);
-        const by = lerp(sy0, sy1, t);
-        const col = xmasCols[bulbIdx % xmasCols.length];
-        const tw = 0.72 + 0.28 * Math.sin(nowSec * 2.9 + bulbIdx * 0.92);
-        const haloR = 0.56;
-        const g = ctx.createRadialGradient(bx, by, 0.02, bx, by, haloR);
-        g.addColorStop(0.00, rgba(col, 0.78 * tw * cg * (1 - 0.35 * dayFac)));
-        g.addColorStop(0.45, rgba(col, 0.26 * tw * cg * (1 - 0.35 * dayFac)));
-        g.addColorStop(1.00, rgba(col, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(bx, by, haloR, 0, Math.PI * 2); ctx.fill();
+    if (cg > 0.005) {
+      const frontSegments = [
+        [-11.98, 7.45, -11.98, 3.05], // Primary Bedroom west facade
+        [-11.98, 3.05,  -8.16, 3.05], // Primary Bedroom front step
+        [ -8.16, 3.05,  -8.16, 1.08], // Foyer west facade
+        [ -8.32, 1.08,  -8.32,-7.05], // Left edge of front roof overhang (porch & garage)
+      ];
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      let bulbIdx = 0;
+      for (const [sx0, sy0, sx1, sy1] of frontSegments) {
+        const len = Math.hypot(sx1 - sx0, sy1 - sy0);
+        const count = Math.max(2, Math.round(len / 0.44));
+        for (let i = 0; i <= count; i++) {
+          const t = i / count;
+          const bx = lerp(sx0, sx1, t);
+          const by = lerp(sy0, sy1, t);
+          const col = xmasCols[bulbIdx % xmasCols.length];
+          const tw = 0.72 + 0.28 * Math.sin(nowSec * 2.9 + bulbIdx * 0.92);
+          const haloR = 0.56;
+          const g = ctx.createRadialGradient(bx, by, 0.02, bx, by, haloR);
+          g.addColorStop(0.00, rgba(col, 0.78 * tw * cg * (1 - 0.35 * dayFac)));
+          g.addColorStop(0.45, rgba(col, 0.26 * tw * cg * (1 - 0.35 * dayFac)));
+          g.addColorStop(1.00, rgba(col, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(bx, by, haloR, 0, Math.PI * 2); ctx.fill();
 
-        ctx.fillStyle = rgba(col, 0.96 * cg);
-        ctx.beginPath(); ctx.arc(bx, by, 0.062, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = rgba([255, 250, 240], 0.85 * tw * cg);
-        ctx.beginPath(); ctx.arc(bx, by, 0.026, 0, Math.PI * 2); ctx.fill();
-        bulbIdx++;
+          ctx.fillStyle = rgba(col, 0.96 * cg);
+          ctx.beginPath(); ctx.arc(bx, by, 0.062, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = rgba([255, 250, 240], 0.85 * tw * cg);
+          ctx.beginPath(); ctx.arc(bx, by, 0.026, 0, Math.PI * 2); ctx.fill();
+          bulbIdx++;
+        }
       }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Front Yard Vector Eucalyptus Tree
@@ -3117,6 +3121,18 @@ canvas.addEventListener("click", (e) => {
       setOpenSheet(null);
       return;
     }
+  }
+
+  // Tapping the Christmas Tree (-0.78, -0.58) toggles it ON/OFF independently of the Living Room!
+  if (Math.hypot(wx - (-0.78), wy - (-0.58)) <= 0.62) {
+    state.christmasOn = !state.christmasOn;
+    syncChristmasUI();
+    if (window.osbohomeHA) window.osbohomeHA.pushChristmas();
+    lightTapPulse.x = -0.78;
+    lightTapPulse.y = -0.58;
+    lightTapPulse.col = state.christmasOn ? [255, 210, 96] : [180, 198, 224];
+    lightTapPulse.alpha = 1.0;
+    return;
   }
 
   // Tapping the Front Yard Reolink camera icon on the floorplan opens its live feed!
