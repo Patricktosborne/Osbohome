@@ -3010,11 +3010,16 @@ try {
   }
 } catch {}
 
+function syncChristmasUI() {
+  if (christmasBtn) christmasBtn.classList.toggle("holiday-active", state.christmasOn);
+  if (christmasLabel) christmasLabel.textContent = state.christmasOn ? "Xmas" : "Off";
+}
+
 if (christmasBtn) {
   christmasBtn.addEventListener("click", () => {
     state.christmasOn = !state.christmasOn;
-    christmasBtn.classList.toggle("holiday-active", state.christmasOn);
-    if (christmasLabel) christmasLabel.textContent = state.christmasOn ? "Xmas" : "Off";
+    syncChristmasUI();
+    if (window.osbohomeHA) window.osbohomeHA.pushChristmas();
   });
 }
 
@@ -3812,6 +3817,7 @@ if (window.osbohomeHA) {
     syncAudioUI,
     syncCameraUI,
     syncSensorsUI,
+    syncChristmasUI,
   });
 }
 tryLoadRepoConfig();

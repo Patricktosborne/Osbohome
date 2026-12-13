@@ -26,6 +26,7 @@
         speakers: {},
         camera: "",
         cameraSpotlight: "",
+        christmas: "",
         luxSensors: {},
       },
     };
@@ -77,6 +78,7 @@
       speakers: (stored.map && stored.map.speakers) || {},
       camera: (stored.map && stored.map.camera) || "",
       cameraSpotlight: (stored.map && stored.map.cameraSpotlight) || "",
+      christmas: (stored.map && stored.map.christmas) || "",
       luxSensors: (stored.map && stored.map.luxSensors) || {},
     };
     stored.mapVersion = HA_MAP_VERSION;
@@ -318,6 +320,7 @@
       for (const v of Object.values(this.map.speakers)) if (v) n++;
       if (this.map.camera) n++;
       if (this.map.cameraSpotlight) n++;
+      if (this.map.christmas) n++;
       for (const v of Object.values(this.map.luxSensors)) if (v) n++;
       return n;
     },
@@ -408,13 +411,17 @@
         if (!silent) this.hooks.syncAudioUI();
       }
 
-      // 5. Reolink Camera & Spotlight
+      // 5. Reolink Camera, Spotlight & Christmas Tree (Twinkly)
       if (this.map.camera === eid) {
         this.updateLiveCameraImg();
       }
       if (this.map.cameraSpotlight === eid) {
         state.camera.spotlightOn = ent.state === "on";
         if (!silent) this.hooks.syncCameraUI();
+      }
+      if (this.map.christmas === eid) {
+        state.christmasOn = ent.state === "on";
+        if (this.hooks.syncChristmasUI) this.hooks.syncChristmasUI();
       }
 
       // 6. Lux Sensors
@@ -549,6 +556,13 @@
       this.callService(domain, this.hooks.state.camera.spotlightOn ? "turn_on" : "turn_off", {}, { entity_id: eid });
     },
 
+    pushChristmas() {
+      if (this.status !== "connected" || !this.map.christmas || !this.hooks) return;
+      const eid = this.map.christmas;
+      const domain = eid.split(".")[0];
+      this.callService(domain, this.hooks.state.christmasOn ? "turn_on" : "turn_off", {}, { entity_id: eid });
+    },
+
     applyDefaultFixtureLinks() {
       if (!this.hooks) return;
       let changed = false;
@@ -568,6 +582,13 @@
             if (tv) { this.map.fixtures[key] = tv.entity_id; changed = true; }
           }
         }
+      }
+      if (!this.map.christmas) {
+        const xmas = Object.values(this.entities).find(e =>
+          (e.entity_id.startsWith("light.") || e.entity_id.startsWith("switch.")) &&
+          /twinkly|christmas|xmas|tree/i.test(`${e.entity_id} ${(e.attributes && e.attributes.friendly_name) || ""}`)
+        );
+        if (xmas) { this.map.christmas = xmas.entity_id; changed = true; }
       }
       if (changed) this.save();
     },
@@ -727,6 +748,10 @@
           });
         }
       } else {
+        addTitle("Holiday / Christmas Tree");
+        addRow("🎄 Christmas Tree (Twinkly)", ["light", "switch", "input_boolean"], this.map.christmas || "", (v) => {
+          this.map.christmas = v;
+        });
         addTitle("Reolink Front Yard Camera");
         addRow("Camera Feed", ["camera"], this.map.camera || "", (v) => {
           this.map.camera = v;
