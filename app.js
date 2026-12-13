@@ -1800,7 +1800,7 @@ function drawScene() {
       if (f.curBright <= 0.004) continue;
 
       if (f.kind === "tv") {
-        // Soft, feathered, slowly color-cycling TV ambient glow (short reach, no hard cone edges)
+        // Directional TV light cone: visible crisp-ish screen cone near the TV, then softening & falling off smoothly!
         const [tx, ty] = f.pts[0];
         const tvPalette = [
           [78, 152, 240],  // Cinema blue
@@ -1817,32 +1817,40 @@ function drawScene() {
         const breathe = 0.88 + 0.08 * Math.sin(nowSec * 1.4) + 0.04 * Math.sin(nowSec * 3.1 + 0.9);
         const tvGain = f.curBright * breathe * dayAtten;
 
-        // Soft elliptical glow with short reach (~2.0m) and completely feathered edges
         ctx.save();
         ctx.globalCompositeOperation = "screen";
-        ctx.translate(tx, ty + 0.62);
-        ctx.scale(1.25, 0.92);
-        const softR = 1.65;
-        const cg = ctx.createRadialGradient(0, -0.35, 0.06, 0, 0, softR);
-        cg.addColorStop(0.00, rgba(tvCol, 0.56 * tvGain));
-        cg.addColorStop(0.32, rgba(tvCol, 0.28 * tvGain));
-        cg.addColorStop(0.68, rgba(tvCol, 0.08 * tvGain));
-        cg.addColorStop(1.00, rgba(tvCol, 0.00));
-        ctx.fillStyle = cg;
-        ctx.beginPath();
-        ctx.arc(0, 0, softR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        // 6 progressive directional frustum slices: tight screen cone near TV -> wide soft feathered falloff
+        const halfScreen = 0.62;
+        const tvSlices = [
+          { len: 2.35, spread: 1.55, a: 0.055 },
+          { len: 2.05, spread: 1.24, a: 0.075 },
+          { len: 1.72, spread: 0.96, a: 0.095 },
+          { len: 1.40, spread: 0.72, a: 0.120 },
+          { len: 1.08, spread: 0.50, a: 0.155 },
+          { len: 0.76, spread: 0.30, a: 0.210 },
+        ];
+        for (const sl of tvSlices) {
+          const g = ctx.createLinearGradient(tx, ty - 0.02, tx, ty + sl.len);
+          g.addColorStop(0.00, rgba(tvCol, sl.a * tvGain));
+          g.addColorStop(0.45, rgba(tvCol, sl.a * 0.55 * tvGain));
+          g.addColorStop(1.00, rgba(tvCol, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(tx - halfScreen, ty - 0.02);
+          ctx.lineTo(tx + halfScreen, ty - 0.02);
+          ctx.lineTo(tx + halfScreen + sl.spread, ty + sl.len);
+          ctx.lineTo(tx - halfScreen - sl.spread, ty + sl.len);
+          ctx.closePath();
+          ctx.fill();
+        }
 
-        // Soft glowing TV screen bar on the media wall
-        ctx.save();
-        ctx.globalCompositeOperation = "screen";
-        ctx.strokeStyle = rgba(mixRgb(tvCol, [245, 250, 255], 0.45), 0.82 * tvGain);
+        // Crisp glowing TV screen bar on the media wall
+        ctx.strokeStyle = rgba(mixRgb(tvCol, [245, 250, 255], 0.48), 0.88 * tvGain);
         ctx.lineWidth = 0.09;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(tx - 0.62, ty - 0.04);
-        ctx.lineTo(tx + 0.62, ty - 0.04);
+        ctx.moveTo(tx - halfScreen, ty - 0.04);
+        ctx.lineTo(tx + halfScreen, ty - 0.04);
         ctx.stroke();
         ctx.restore();
         continue;
@@ -2027,7 +2035,84 @@ function drawScene() {
     }
   }
 
-  // Soft Exterior Window Light Bleed (interior room lights glow softly out through windows into the yard!)
+  // Shared 2D Ray-Traced Aperture Light Shaft Renderer (sharp at window/door edges, progressively softening with falloff!)
+  const drawRayApertureSpill = (x0, y0, x1, y1, nx, ny, srcRoom, maxLen, gainMul) => {
+    const amx = 0.5 * (x0 + x1), amy = 0.5 * (y0 + y1);
+    // Tangent vector along aperture (so outward fan expands symmetrically)
+    const apLen = Math.max(0.2, Math.hypot(x1 - x0, y1 - y0));
+    const tx = (x1 - x0) / apLen, ty = (y1 - y0) / apLen;
+
+    // Collect strongest active lights inside srcRoom that sit behind this opening
+    const lights = [];
+    for (const fx of srcRoom.fixtures) {
+      if (fx.curBright <= 0.03 || !fx.pts || !fx.pts.length) continue;
+      const lCol = richLightRgb(fx.curR, fx.curG, fx.curB);
+      for (const [lx, ly, rad] of fx.pts) {
+        const vx = amx - lx, vy = amy - ly;
+        const proj = vx * nx + vy * ny;
+        if (proj <= 0.08) continue;
+        const d = Math.hypot(vx, vy);
+        const reach = Math.max(2.0, (rad || 3.2) * 1.45);
+        if (d > reach) continue;
+        const weight = fx.curBright * clamp(1 - d / reach, 0.14, 1.0) * clamp(proj / d, 0.25, 1.0);
+        lights.push({ lx, ly, col: lCol, weight, d });
+      }
+    }
+    if (!lights.length) return;
+    lights.sort((a, b) => b.weight - a.weight);
+    const topL = lights.slice(0, 3);
+    const norm = 1 / Math.pow(topL.length, 0.42);
+
+    // 6 progressive area-light penumbra frustum slices: sharp exit at frame -> soft wide falloff
+    const slices = [
+      { lMul: 1.12, fan: 0.44, a: 0.042 },
+      { lMul: 0.96, fan: 0.32, a: 0.060 },
+      { lMul: 0.80, fan: 0.21, a: 0.082 },
+      { lMul: 0.64, fan: 0.12, a: 0.108 },
+      { lMul: 0.48, fan: 0.05, a: 0.140 },
+      { lMul: 0.30, fan: 0.01, a: 0.175 },
+    ];
+
+    for (const L of topL) {
+      // Exact ray directions from light (lx, ly) through both aperture edges (x0,y0) and (x1,y1)
+      let d0x = x0 - L.lx, d0y = y0 - L.ly;
+      let d1x = x1 - L.lx, d1y = y1 - L.ly;
+      const n0 = Math.max(0.15, Math.hypot(d0x, d0y));
+      const n1 = Math.max(0.15, Math.hypot(d1x, d1y));
+      d0x /= n0; d0y /= n0;
+      d1x /= n1; d1y /= n1;
+
+      const avgX = 0.5 * (d0x + d1x), avgY = 0.5 * (d0y + d1y);
+      const avgN = Math.max(0.1, Math.hypot(avgX, avgY));
+      const dirX = avgX / avgN, dirY = avgY / avgN;
+      const gWeight = L.weight * norm * gainMul;
+
+      for (const sl of slices) {
+        const len = maxLen * sl.lMul;
+        const spread = sl.fan * (0.6 + 0.4 * clamp(1.8 / Math.max(0.5, L.d), 0.5, 2.0));
+        // Far corners follow exact rays from light through jambs, plus area-light penumbra fan!
+        const fx0 = x0 + d0x * len - tx * spread;
+        const fy0 = y0 + d0y * len - ty * spread;
+        const fx1 = x1 + d1x * len + tx * spread;
+        const fy1 = y1 + d1y * len + ty * spread;
+
+        const grad = ctx.createLinearGradient(amx, amy, amx + dirX * len, amy + dirY * len);
+        grad.addColorStop(0.00, rgba(L.col, sl.a * gWeight));
+        grad.addColorStop(0.45, rgba(L.col, sl.a * 0.48 * gWeight));
+        grad.addColorStop(1.00, rgba(L.col, 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(fx1, fy1);
+        ctx.lineTo(fx0, fy0);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  };
+
+  // Ray-Traced Exterior Window Light Bleed (sharp edges exiting each window frame, softening with falloff!)
   {
     const winNightAtten = 1 - 0.55 * dayFac;
     for (const w of WINDOWS) {
@@ -2035,60 +2120,36 @@ function drawScene() {
       if (!rm || rm.curBright <= 0.03) continue;
       const outX = w.side === "E" ? 1 : (w.side === "W" ? -1 : 0);
       const outY = w.side === "N" ? 1 : (w.side === "S" ? -1 : 0);
-      const wmx = 0.5 * (w.x0 + w.x1), wmy = 0.5 * (w.y0 + w.y1);
       const wLen = Math.hypot(w.x1 - w.x0, w.y1 - w.y0);
-      const spillRad = Math.max(1.8, wLen * 1.15);
-      const wCol = richLightRgb(rm.curR, rm.curG, rm.curB);
-      const wGain = clamp(rm.curBright * 1.15, 0, 1) * winNightAtten;
+      const maxSpill = clamp(1.6 + wLen * 0.55, 1.8, 3.2);
 
       ctx.save();
-      // Clip strictly to the exterior half-plane outside this window so it never doubles up inside the room
+      // Clip strictly to the exterior half-plane outside this window
       ctx.beginPath();
-      if (outX === 1)       ctx.rect(w.x0, w.y0 - spillRad, spillRad * 1.4, (w.y1 - w.y0) + spillRad * 2);
-      else if (outX === -1) ctx.rect(w.x0 - spillRad * 1.4, w.y0 - spillRad, spillRad * 1.4, (w.y1 - w.y0) + spillRad * 2);
-      else if (outY === 1)  ctx.rect(w.x0 - spillRad, w.y0, (w.x1 - w.x0) + spillRad * 2, spillRad * 1.4);
-      else                  ctx.rect(w.x0 - spillRad, w.y0 - spillRad * 1.4, (w.x1 - w.x0) + spillRad * 2, spillRad * 1.4);
+      if (outX === 1)       ctx.rect(w.x0, w.y0 - maxSpill * 1.4, maxSpill * 1.6, (w.y1 - w.y0) + maxSpill * 2.8);
+      else if (outX === -1) ctx.rect(w.x0 - maxSpill * 1.6, w.y0 - maxSpill * 1.4, maxSpill * 1.6, (w.y1 - w.y0) + maxSpill * 2.8);
+      else if (outY === 1)  ctx.rect(w.x0 - maxSpill * 1.4, w.y0, (w.x1 - w.x0) + maxSpill * 2.8, maxSpill * 1.6);
+      else                  ctx.rect(w.x0 - maxSpill * 1.4, w.y0 - maxSpill * 1.6, (w.x1 - w.x0) + maxSpill * 2.8, maxSpill * 1.6);
       ctx.clip();
-
       ctx.globalCompositeOperation = "lighter";
-      const wg = ctx.createRadialGradient(wmx, wmy, 0.06, wmx + outX * 0.45, wmy + outY * 0.45, spillRad);
-      wg.addColorStop(0.00, rgba(wCol, 0.44 * wGain));
-      wg.addColorStop(0.42, rgba(wCol, 0.18 * wGain));
-      wg.addColorStop(0.78, rgba(wCol, 0.05 * wGain));
-      wg.addColorStop(1.00, rgba(wCol, 0));
-      ctx.fillStyle = wg;
-      ctx.beginPath();
-      ctx.arc(wmx + outX * 0.35, wmy + outY * 0.35, spillRad, 0, Math.PI * 2);
-      ctx.fill();
+      drawRayApertureSpill(w.x0, w.y0, w.x1, w.y1, outX, outY, rm, maxSpill, 0.92 * winNightAtten);
       ctx.restore();
     }
   }
 
-  // Open-Doorway GI Light Spill (screen + attenuated when destination is already lit)
+  // Ray-Traced Open-Doorway Light Spill (exact jamb rays from active lights, sharp at door, softening into room!)
   for (const p of PORTALS) {
     const src = state.rooms.find(r => r.id === p.from);
     const dst = state.rooms.find(r => r.id === p.to);
-    if (!src || !dst || src.curBright <= 0.05) continue;
-    const [dx0, dy0, dx1, dy1] = dst.rect;
-    const col = [src.curR * 0.96, src.curG * 0.96, src.curB * 0.96];
-    const pmx = 0.5 * (p.x0 + p.x1), pmy = 0.5 * (p.y0 + p.y1);
-    const spillLen = 1.85;
-    const spillGain = src.curBright * dayAtten * (1 - 0.52 * dst.curBright);
-    if (spillGain <= 0.01) continue;
+    if (!src || !dst || src.curBright <= 0.04) continue;
+    const spillGain = dayAtten * (1 - 0.38 * dst.curBright);
+    if (spillGain <= 0.02) continue;
 
     ctx.save();
-    ctx.beginPath(); ctx.rect(dx0, dy0, dx1 - dx0, dy1 - dy0); ctx.clip();
-    ctx.globalCompositeOperation = "screen";
-    const sg = ctx.createRadialGradient(pmx, pmy, 0.05, pmx + p.nx * 0.55, pmy + p.ny * 0.55, spillLen);
-    sg.addColorStop(0, rgba(col, 0.38 * spillGain));
-    sg.addColorStop(0.55, rgba(col, 0.13 * spillGain));
-    sg.addColorStop(1, rgba(col, 0));
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.moveTo(p.x0, p.y0); ctx.lineTo(p.x1, p.y1);
-    ctx.lineTo(p.x1 + p.nx * spillLen + (p.ny ? 0.55 : 0), p.y1 + p.ny * spillLen + (p.nx ? 0.55 : 0));
-    ctx.lineTo(p.x0 + p.nx * spillLen - (p.ny ? 0.55 : 0), p.y0 + p.ny * spillLen - (p.nx ? 0.55 : 0));
-    ctx.closePath(); ctx.fill();
+    traceRoomPath(ctx, dst);
+    ctx.clip();
+    ctx.globalCompositeOperation = "lighter";
+    drawRayApertureSpill(p.x0, p.y0, p.x1, p.y1, p.nx, p.ny, src, 2.85, 0.95 * spillGain);
     ctx.restore();
   }
 
