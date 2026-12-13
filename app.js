@@ -514,6 +514,8 @@ const state = {
   christmasOutdoorGlow: 1.0,
   exteriorFocus: false,
   exteriorFocusAlpha: 0.0,
+  garageOpen: false,
+  garageOpenAlpha: 0.0,
   camera: {
     x: -7.22,
     y: -2.95,
@@ -1503,12 +1505,27 @@ function drawScene() {
       const lift = clamp(r.curBright * (0.28 + 0.56 * warmth), 0, 0.82) * (1 - 0.52 * dayFac);
       roomFloor = mixRgb(floorBase, litTarget, lift);
     }
+    // Closed garage has no windows -> stays noticeably darker when lights are off (even during daytime!)
+    if (r.id === "Garage") {
+      const closedFac = 1 - state.garageOpenAlpha;
+      const darkGarageBase = mixRgb([7, 8, 11], [28, 28, 30], dayFac);
+      roomFloor = mixRgb(roomFloor, darkGarageBase, closedFac * (1 - clamp(r.curBright * 1.35, 0, 1)));
+    }
     ctx.save();
     traceRoomPath(ctx, r);
     ctx.fillStyle = rgba(roomFloor, 1);
     ctx.fill();
     ctx.clip();
     drawRoomAmbientOcclusion(ctx, x0, y0, x1, y1, 0.72, 0.34 + 0.08 * dayFac);
+    // When the garage door is open during the day, soft daylight floods in from the west driveway threshold
+    if (r.id === "Garage" && state.garageOpenAlpha > 0.02 && dayFac > 0.05) {
+      const dg = ctx.createLinearGradient(-6.15, -4.10, -0.30, -4.10);
+      dg.addColorStop(0.0, rgba(floorWarm, 0.55 * state.garageOpenAlpha * dayFac));
+      dg.addColorStop(0.55, rgba(floorWarm, 0.22 * state.garageOpenAlpha * dayFac));
+      dg.addColorStop(1.0, rgba(floorWarm, 0));
+      ctx.fillStyle = dg;
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
     ctx.restore();
   }
 
@@ -1615,8 +1632,33 @@ function drawScene() {
       ctx.restore();
     }
 
-    // 2. Crisp directional window-mullion sunbeams on top
-    for (const w of WINDOWS) {
+    // 2. Soft-Shadow Progressive Sunbeams (crisp at window mullions, softening & widening progressively as they stretch across the floor!)
+    const activeSunApertures = [...WINDOWS];
+    if (state.garageOpenAlpha > 0.05) {
+      activeSunApertures.push({
+        room: "Garage", side: "W", x0: -6.15, y0: -6.35, x1: -6.15, y1: -1.85,
+        panes: 1, alphaMul: state.garageOpenAlpha,
+      });
+    }
+    const rayLen = Math.max(1e-5, Math.hypot(rayX, rayY));
+    const perpX = -rayY / rayLen, perpY = rayX / rayLen;
+    const sunSlices = IS_LITE_DEVICE
+      ? [
+          { spread: 0.24, len: 1.18, a: 0.14 },
+          { spread: 0.14, len: 1.10, a: 0.18 },
+          { spread: 0.06, len: 1.04, a: 0.22 },
+          { spread: 0.01, len: 1.00, a: 0.24 },
+        ]
+      : [
+          { spread: 0.28, len: 1.24, a: 0.085 },
+          { spread: 0.20, len: 1.16, a: 0.105 },
+          { spread: 0.13, len: 1.10, a: 0.125 },
+          { spread: 0.07, len: 1.05, a: 0.145 },
+          { spread: 0.03, len: 1.02, a: 0.160 },
+          { spread: 0.00, len: 1.00, a: 0.170 },
+        ];
+
+    for (const w of activeSunApertures) {
       const inward =
         (w.side === "E" && rayX < -0.08) ||
         (w.side === "W" && rayX >  0.08) ||
@@ -1626,32 +1668,53 @@ function drawScene() {
       const rm = state.rooms.find(r => r.id === w.room);
       if (!rm) continue;
       const [rx0, ry0, rx1, ry1] = rm.rect;
+      const aMul = typeof w.alphaMul === "number" ? w.alphaMul : 1.0;
 
       ctx.save();
       traceRoomPath(ctx, rm);
       ctx.clip();
       const dx = rayX * beamLen, dy = rayY * beamLen;
 
-      const halo = ctx.createLinearGradient(w.x0, w.y0, w.x0 + dx * 1.35, w.y0 + dy * 1.35);
-      halo.addColorStop(0, rgba(sunColor, 0.24 * sunStrength));
+      const halo = ctx.createLinearGradient(w.x0, w.y0, w.x0 + dx * 1.45, w.y0 + dy * 1.45);
+      halo.addColorStop(0, rgba(sunColor, 0.22 * sunStrength * aMul));
       halo.addColorStop(1, rgba(sunColor, 0));
       ctx.globalCompositeOperation = "screen";
       ctx.fillStyle = halo;
       ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
 
-      const panes = w.panes || 3, gap = 0.055;
+      const panes = w.panes || 3, gap = panes > 1 ? 0.055 : 0;
+      // Tangent unit vector along the window sill so outward penumbra expands symmetrically from both jambs
+      const wLen = Math.max(0.1, Math.hypot(w.x1 - w.x0, w.y1 - w.y0));
+      const wtx = (w.x1 - w.x0) / wLen, wty = (w.y1 - w.y0) / wLen;
+      const sideSign = ((wtx * perpX + wty * perpY) >= 0) ? 1 : -1;
+
       for (let p = 0; p < panes; p++) {
         const t0 = p / panes + gap * 0.5, t1 = (p + 1) / panes - gap * 0.5;
         const px0 = lerp(w.x0, w.x1, t0), py0 = lerp(w.y0, w.y1, t0);
         const px1 = lerp(w.x0, w.x1, t1), py1 = lerp(w.y0, w.y1, t1);
-        const grad = ctx.createLinearGradient(px0, py0, px0 + dx, py0 + dy);
-        grad.addColorStop(0, rgba(sunColor, 0.58 * sunStrength));
-        grad.addColorStop(0.62, rgba(sunColor, 0.24 * sunStrength));
-        grad.addColorStop(1, rgba(sunColor, 0));
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(px0, py0); ctx.lineTo(px1, py1); ctx.lineTo(px1 + dx, py1 + dy); ctx.lineTo(px0 + dx, py0 + dy);
-        ctx.closePath(); ctx.fill();
+
+        for (const sl of sunSlices) {
+          const sdx = dx * sl.len, sdy = dy * sl.len;
+          const pen = beamLen * sl.spread * sideSign;
+          const fx0 = px0 + sdx - perpX * pen;
+          const fy0 = py0 + sdy - perpY * pen;
+          const fx1 = px1 + sdx + perpX * pen;
+          const fy1 = py1 + sdy + perpY * pen;
+
+          const grad = ctx.createLinearGradient(px0, py0, px0 + sdx, py0 + sdy);
+          grad.addColorStop(0.00, rgba(sunColor, sl.a * 1.15 * sunStrength * aMul));
+          grad.addColorStop(0.45, rgba(sunColor, sl.a * 0.52 * sunStrength * aMul));
+          grad.addColorStop(0.80, rgba(sunColor, sl.a * 0.16 * sunStrength * aMul));
+          grad.addColorStop(1.00, rgba(sunColor, 0));
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(px0, py0);
+          ctx.lineTo(px1, py1);
+          ctx.lineTo(fx1, fy1);
+          ctx.lineTo(fx0, fy0);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -1739,10 +1802,10 @@ function drawScene() {
     }
   };
 
-  // Per-room visibility factor: dims icon/furniture contrast in darkened rooms so they barely show up
+  // Per-room visibility factor: dims icon/furniture contrast in darkened rooms (and closed unlit garage!)
   const getRoomVis = (roomId) => {
     const rm = state.rooms.find(r => r.id === roomId);
-    let lit = dayFac;
+    let lit = roomId === "Garage" ? (dayFac * state.garageOpenAlpha) : dayFac;
     if (rm) {
       let maxFx = 0;
       for (const fx of rm.fixtures) {
@@ -2540,6 +2603,52 @@ function drawScene() {
   for (const [ox0, oy0, ox1, oy1] of closetOpenings) {
     ctx.beginPath(); ctx.moveTo(ox0, oy0); ctx.lineTo(ox1, oy1); ctx.stroke();
   }
+  // Garage Door (west wall x = -6.15, y: -6.35 .. -1.85) + Interactive Open/Closed Switch Pill inside Garage
+  {
+    const gOpen = state.garageOpenAlpha;
+    ctx.save();
+    if (gOpen > 0.02) {
+      // Open garage threshold opening
+      ctx.strokeStyle = rgba(floorBase, 0.94 * gOpen);
+      ctx.lineWidth = 0.28;
+      ctx.beginPath(); ctx.moveTo(-6.15, -6.35); ctx.lineTo(-6.15, -1.85); ctx.stroke();
+      // Subtle dashed overhead door track marks when open
+      ctx.strokeStyle = rgba(wallRim, 0.30 * gOpen);
+      ctx.lineWidth = 0.035;
+      ctx.setLineDash([0.16, 0.14]);
+      ctx.beginPath();
+      ctx.moveTo(-6.15, -6.35); ctx.lineTo(-4.45, -6.35);
+      ctx.moveTo(-6.15, -1.85); ctx.lineTo(-4.45, -1.85);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (gOpen < 0.98) {
+      // Closed sectional garage door strip
+      ctx.strokeStyle = rgba(mixRgb([34, 38, 46], [88, 80, 70], dayFac), 0.90 * (1 - gOpen));
+      ctx.lineWidth = 0.14;
+      ctx.beginPath(); ctx.moveTo(-6.15, -6.35); ctx.lineTo(-6.15, -1.85); ctx.stroke();
+    }
+
+    // Subtle interactive Garage Door switch pill right inside the garage door (-5.42, -4.10)
+    const sx = -5.42, sy = -4.10;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(1, -1); // upright text in world coords
+    const pillBg = state.garageOpen
+      ? "rgba(86, 176, 128, 0.28)"
+      : (dayFac > 0.35 ? "rgba(42, 38, 34, 0.42)" : "rgba(56, 60, 70, 0.44)");
+    ctx.fillStyle = pillBg;
+    drawRoundedRect(ctx, -0.58, -0.22, 1.16, 0.44, 0.16);
+    ctx.fill();
+    ctx.fillStyle = state.garageOpen ? "rgba(182, 248, 210, 0.92)" : "rgba(218, 224, 236, 0.72)";
+    ctx.font = "600 0.21px 'Outfit', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(state.garageOpen ? "OPEN" : "CLOSED", 0, 0.01);
+    ctx.restore();
+    ctx.restore();
+  }
+
   // Subtle architectural windows (matching doorway restraint, no bright blue strip)
   ctx.strokeStyle = rgba(mixRgb(floorBase, wallRim, 0.25), 0.92);
   ctx.lineWidth = 0.16;
@@ -3089,6 +3198,7 @@ function animate(nowMs) {
   state.christmasGlow = lerp(state.christmasGlow, state.christmasOn ? 1 : 0, k);
   state.christmasOutdoorGlow = lerp(state.christmasOutdoorGlow, state.christmasOutdoorOn ? 1 : 0, k);
   state.exteriorFocusAlpha = lerp(state.exteriorFocusAlpha, state.exteriorFocus ? 1 : 0, k);
+  state.garageOpenAlpha = lerp(state.garageOpenAlpha, state.garageOpen ? 1 : 0, k);
   state.camera.spotlightGlow = lerp(state.camera.spotlightGlow, state.camera.spotlightOn ? 1 : 0, k);
   state.camera.carAlpha = lerp(state.camera.carAlpha, state.camera.vehicleDetected ? 1 : 0, k);
   lightTapPulse.alpha = Math.max(0, lightTapPulse.alpha - dt * 3.4);
@@ -3616,6 +3726,16 @@ canvas.addEventListener("click", (e) => {
     lightTapPulse.x = -0.78;
     lightTapPulse.y = -0.58;
     lightTapPulse.col = state.christmasOn ? [255, 210, 96] : [180, 198, 224];
+    lightTapPulse.alpha = 1.0;
+    return;
+  }
+
+  // Tapping the Garage Door switch pill (-5.42, -4.10) toggles Garage Open / Closed look!
+  if (Math.hypot(wx - (-5.42), wy - (-4.10)) <= 0.72) {
+    state.garageOpen = !state.garageOpen;
+    lightTapPulse.x = -5.42;
+    lightTapPulse.y = -4.10;
+    lightTapPulse.col = state.garageOpen ? [134, 232, 178] : [180, 198, 224];
     lightTapPulse.alpha = 1.0;
     return;
   }
