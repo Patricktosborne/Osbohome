@@ -22,10 +22,10 @@
 
 html[data-theme="dark"] {
   --bg: #06080f;
-  --surface: rgba(24, 31, 46, 0.80);
-  --surface-hover: rgba(34, 43, 62, 0.90);
-  --border: rgba(255, 255, 255, 0.14);
-  --shadow: 0 16px 36px rgba(0, 0, 0, 0.56), 0 1px 0 rgba(255, 255, 255, 0.10) inset;
+  --surface: rgba(54, 56, 62, 0.72);
+  --surface-hover: rgba(70, 73, 80, 0.84);
+  --border: transparent;
+  --shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
   --text: rgba(232, 238, 250, 0.90);
   --muted: rgba(146, 158, 184, 0.86);
   --accent: #e0914c;
@@ -108,6 +108,30 @@ html, body {
 
 .driveway-clock {
   text-align: right;
+}
+
+.hero-sub-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  margin-top: 2px;
+}
+
+.hero-date-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  cursor: pointer;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hero-sub-row .clock-hero-date {
+  margin-top: 0;
 }
 
 .hero-activity-strip {
@@ -456,12 +480,13 @@ html, body {
 
 .preset-add-btn {
   justify-content: center;
-  border-style: dashed;
+  border: none;
+  background: rgba(54, 56, 62, 0.54);
   color: var(--muted);
   height: 42px;
   font-size: 0.76rem;
 }
-.preset-add-btn:hover { color: var(--text); border-color: var(--accent); }
+.preset-add-btn:hover { color: var(--text); background: var(--surface-hover); }
 .preset-plus { font-size: 1.05rem; line-height: 1; font-weight: 700; }
 
 .preset-add-inline {
@@ -1465,13 +1490,13 @@ html[data-orientation="landscape"] .clock-hero-time {
 }
 
 html[data-orientation="landscape"] .clock-hero-date {
-  font-size: clamp(1.38rem, 2.5vw, 1.98rem);
-  margin-top: 5px;
+  font-size: clamp(1.18rem, 2.0vw, 1.56rem);
+  margin-top: 0;
   transition: font-size 0.35s ease;
 }
 
 html[data-orientation="landscape"] .driveway-weather {
-  font-size: clamp(1.32rem, 2.3vw, 1.80rem);
+  font-size: clamp(1.18rem, 2.0vw, 1.56rem);
   transition: font-size 0.35s ease;
 }
 

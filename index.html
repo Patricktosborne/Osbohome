@@ -22,14 +22,19 @@
     <div class="driveway-hero" id="drivewayHero">
       <button class="driveway-clock" id="timeTileBtn" aria-label="Time &amp; Sun Controls">
         <div class="clock-hero-time" id="heroClock">1:40 PM</div>
-        <div class="clock-hero-date" id="heroDate">Sat, Dec 12</div>
       </button>
-      <button class="driveway-weather" id="weatherTileBtn" aria-label="Weather &amp; Thermostat">
-        <span class="dw-icon" id="weatherTileIcon">🌤️</span>
-        <span class="dw-temp" id="weatherTileTemp">--°</span>
+      <div class="hero-sub-row">
+        <button class="hero-date-btn" id="heroDateBtn" aria-label="Time &amp; Sun Controls">
+          <span class="clock-hero-date" id="heroDate">Sat, Dec 12</span>
+        </button>
         <span class="dw-sep">·</span>
-        <span class="dw-cond" id="weatherTileCond">Studio City</span>
-      </button>
+        <button class="driveway-weather" id="weatherTileBtn" aria-label="Weather &amp; Thermostat">
+          <span class="dw-icon" id="weatherTileIcon">🌤️</span>
+          <span class="dw-temp" id="weatherTileTemp">--°</span>
+          <span class="dw-sep">·</span>
+          <span class="dw-cond" id="weatherTileCond">Studio City</span>
+        </button>
+      </div>
       <div class="hero-activity-strip" id="heroActivityStrip" aria-live="polite">
         <button class="hero-activity-pill hero-sprinkler-pill" id="heroSprinklerPill" style="display:none;" aria-label="Active Sprinklers">
           <span class="hap-icon">💧</span>
@@ -51,10 +56,6 @@
         <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Christmas Lights Menu" title="Christmas Tree, Fairy &amp; Outdoor Lights">
           <span class="tile-icon">🎄</span>
           <span class="tile-label" id="christmasLabel">Xmas</span>
-        </button>
-        <button class="squircle-tile" id="adminModeBtn" aria-label="Toggle Interactive Admin Mode" title="Admin Mode: Move, Delete &amp; Adjust Light Height">
-          <span class="tile-icon">🛠️</span>
-          <span class="tile-label" id="adminModeLabel">Admin</span>
         </button>
         <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
           <span class="tile-icon">✦</span>
@@ -106,8 +107,11 @@
     </div>
   </div>
 
-  <!-- Bottom Right: Compact Master Power Button -->
+  <!-- Bottom Right: Admin & Master Power Buttons (tucked away at bottom) -->
   <div class="floating-dock dock-br" id="homeAutoDock">
+    <button class="squircle-tile compact" id="adminModeBtn" aria-label="Toggle Interactive Admin Mode" title="Admin Mode: Move, Delete &amp; Adjust Light Height">
+      <span class="tile-icon-sm">🛠️</span>
+    </button>
     <button class="squircle-tile compact" id="quickOffBtn" title="Toggle all lights" aria-label="Toggle all lights">
       <span class="tile-icon-sm">⏻</span>
     </button>

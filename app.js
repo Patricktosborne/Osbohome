@@ -2168,8 +2168,8 @@ function drawScene() {
         const lit = f.curBright;
         const wireCol = lit > 0.02
           ? mixRgb([56, 62, 76], [92, 74, 52], Math.min(1, lit))
-          : (dayFac > 0.35 ? [72, 66, 58] : [52, 62, 82]);
-        const wireAlpha = lit > 0.02 ? 0.72 : (dayFac > 0.35 ? 0.42 : 0.36);
+          : (dayFac > 0.35 ? [72, 66, 58] : [64, 68, 76]);
+        const wireAlpha = lit > 0.02 ? 0.72 : (dayFac > 0.35 ? 0.16 : 0.11);
 
         ctx.save();
         ctx.lineCap = "round";
@@ -2219,8 +2219,8 @@ function drawScene() {
               ctx.fillStyle = rgba([255, 249, 232], 0.96 * shimmer * Math.min(1, lit * 1.2));
               ctx.beginPath(); ctx.arc(bx, by, 0.034, 0, Math.PI * 2); ctx.fill();
             } else {
-              ctx.fillStyle = dayFac > 0.35 ? "rgba(88, 80, 70, 0.52)" : "rgba(92, 106, 134, 0.42)";
-              ctx.beginPath(); ctx.arc(bx, by, 0.044, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = dayFac > 0.35 ? "rgba(88, 80, 70, 0.18)" : "rgba(96, 102, 114, 0.14)";
+              ctx.beginPath(); ctx.arc(bx, by, 0.032, 0, Math.PI * 2); ctx.fill();
             }
             bIdx++;
           }
@@ -3673,6 +3673,8 @@ popoverScrim.addEventListener("click", () => setOpenSheet(null));
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => setOpenSheet(null)));
 
 timeTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "time" ? null : "time"));
+const heroDateBtn = document.getElementById("heroDateBtn");
+if (heroDateBtn) heroDateBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "time" ? null : "time"));
 weatherTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "climate" ? null : "climate"));
 scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "scenes" ? null : "scenes"));
 if (homeSettingsBtn) homeSettingsBtn.addEventListener("click", () => {
