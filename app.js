@@ -220,9 +220,15 @@ const PORTALS = [
   { from: "Hallway",         to: "Primary_Bedroom", x0: -6.15, y0: 3.72, x1: -6.15, y1: 4.56, nx: -1, ny: 0 },
   { from: "Bedroom_2",       to: "Hallway",         x0: -1.05, y0: 3.72, x1: -1.05, y1: 4.56, nx: -1, ny: 0 },
   { from: "Hallway",         to: "Bedroom_2",       x0: -1.05, y0: 3.72, x1: -1.05, y1: 4.56, nx:  1, ny: 0 },
+  { from: "Hallway",         to: "Bathroom_1",      x0: -3.75, y0: 4.72, x1: -2.95, y1: 4.72, nx:  0, ny: 1 },
+  { from: "Bathroom_1",      to: "Hallway",         x0: -3.75, y0: 4.72, x1: -2.95, y1: 4.72, nx:  0, ny:-1 },
   { from: "Living_Room",     to: "Dining_Room",     x0:  0.15, y0:-1.18, x1:  1.35, y1:-1.18, nx:  0, ny:-1 },
-  { from: "Dining_Room", to: "Living_Room",    x0:  0.15, y0:-1.18, x1:  1.35, y1:-1.18, nx:  0, ny: 1 },
-  { from: "Dining_Room", to: "Breakfast_Nook", x0:  3.50, y0:-5.50, x1:  3.50, y1:-4.45, nx:  1, ny: 0 },
+  { from: "Dining_Room",     to: "Living_Room",     x0:  0.15, y0:-1.18, x1:  1.35, y1:-1.18, nx:  0, ny: 1 },
+  { from: "Dining_Room",     to: "Bedroom_3",       x0:  3.50, y0:-2.85, x1:  3.50, y1:-1.95, nx:  1, ny: 0 },
+  { from: "Bedroom_3",       to: "Dining_Room",     x0:  3.50, y0:-2.85, x1:  3.50, y1:-1.95, nx: -1, ny: 0 },
+  { from: "Bedroom_3",       to: "Bathroom_2",      x0:  7.25, y0:-1.18, x1:  7.25, y1:-0.48, nx:  1, ny: 0 },
+  { from: "Bathroom_2",      to: "Bedroom_3",       x0:  7.25, y0:-1.18, x1:  7.25, y1:-0.48, nx: -1, ny: 0 },
+  { from: "Dining_Room",     to: "Breakfast_Nook",  x0:  3.50, y0:-5.50, x1:  3.50, y1:-4.45, nx:  1, ny: 0 },
   { from: "Kitchen",     to: "Breakfast_Nook", x0:  5.65, y0:-6.10, x1:  5.65, y1:-4.95, nx: -1, ny: 0 },
   { from: "Breakfast_Nook", to: "Kitchen",     x0:  5.65, y0:-6.10, x1:  5.65, y1:-4.95, nx:  1, ny: 0 },
 ];
@@ -1488,8 +1494,26 @@ function drawScene() {
     }
   };
 
+  // Per-room visibility factor: dims icon/furniture contrast in darkened rooms so they barely show up
+  const getRoomVis = (roomId) => {
+    const rm = state.rooms.find(r => r.id === roomId);
+    let lit = dayFac;
+    if (rm) {
+      let maxFx = 0;
+      for (const fx of rm.fixtures) {
+        if (fx.curBright > maxFx) maxFx = fx.curBright;
+      }
+      lit = Math.max(lit, clamp(maxFx * 1.15, 0, 1));
+    }
+    if (roomId === "Living_Room" && state.christmasGlow > 0.05) {
+      lit = Math.max(lit, state.christmasGlow * 0.48);
+    }
+    return clamp(lit, 0, 1);
+  };
+
   for (const f of FURNITURE) {
     const rm = state.rooms.find(r => r.id === f.room);
+    const vis = getRoomVis(f.room);
     const fcx = f.x + f.w * 0.5, fcy = f.y + f.h * 0.5;
 
     ctx.save();
@@ -1536,7 +1560,7 @@ function drawScene() {
       }
     } else {
       // Unlit / bounce-only room -> very small, tight soft contact shadow
-      ctx.fillStyle = `rgba(0, 0, 0, ${0.16 + 0.06 * dayFac})`;
+      ctx.fillStyle = `rgba(0, 0, 0, ${lerp(0.05, 0.16, vis) + 0.06 * dayFac})`;
       drawRoundedRect(ctx, f.x - 0.04, f.y - 0.04, f.w + 0.08, f.h + 0.08, f.r + 0.04);
       ctx.fill();
     }
@@ -1551,33 +1575,43 @@ function drawScene() {
       gx0 = fcx - nx * f.w * 0.55; gy0 = fcy - ny * f.h * 0.55;
       gx1 = fcx + nx * f.w * 0.55; gy1 = fcy + ny * f.h * 0.55;
     }
+    const fTopCol = mixRgb(floorBase, furnTop, lerp(0.16, 1.0, vis));
+    const fFillCol = mixRgb(floorBase, furnFill, lerp(0.14, 1.0, vis));
     const fg = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
-    fg.addColorStop(0, rgba(furnTop, 1));
-    fg.addColorStop(1, rgba(furnFill, 1));
-    ctx.fillStyle = fg; ctx.strokeStyle = rgba(furnEdge, 0.62); ctx.lineWidth = 0.04;
+    fg.addColorStop(0, rgba(fTopCol, 1));
+    fg.addColorStop(1, rgba(fFillCol, 1));
+    ctx.fillStyle = fg; ctx.strokeStyle = rgba(furnEdge, lerp(0.10, 0.62, vis)); ctx.lineWidth = 0.04;
     drawRoundedRect(ctx, f.x, f.y, f.w, f.h, f.r);
     ctx.fill(); ctx.stroke();
     ctx.restore();
   }
 
-  const drawRoundFurn = (cx, cy, rad) => {
-    ctx.fillStyle = "rgba(0,0,0,0.24)";
-    ctx.beginPath(); ctx.arc(cx + 0.06, cy - 0.06, rad + 0.06, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = rgba(furnTop, 1);
-    ctx.strokeStyle = rgba(furnEdge, 0.58); ctx.lineWidth = 0.04;
-    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  };
-  for (let a = 0; a < 4; a++) {
-    const ang = a * Math.PI / 2 + Math.PI / 4;
-    drawRoundFurn(SCENE_PROPS.diningTable.x + Math.cos(ang) * 1.05, SCENE_PROPS.diningTable.y + Math.sin(ang) * 1.05, 0.24);
+  {
+    const diningVis = getRoomVis("Dining_Room");
+    ctx.save();
+    ctx.globalAlpha = lerp(0.16, 1.0, diningVis);
+    const drawRoundFurn = (cx, cy, rad) => {
+      ctx.fillStyle = "rgba(0,0,0,0.24)";
+      ctx.beginPath(); ctx.arc(cx + 0.06, cy - 0.06, rad + 0.06, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgba(furnTop, 1);
+      ctx.strokeStyle = rgba(furnEdge, 0.58); ctx.lineWidth = 0.04;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    };
+    for (let a = 0; a < 4; a++) {
+      const ang = a * Math.PI / 2 + Math.PI / 4;
+      drawRoundFurn(SCENE_PROPS.diningTable.x + Math.cos(ang) * 1.05, SCENE_PROPS.diningTable.y + Math.sin(ang) * 1.05, 0.24);
+    }
+    drawRoundFurn(SCENE_PROPS.diningTable.x, SCENE_PROPS.diningTable.y, 0.82);
+    ctx.restore();
   }
-  drawRoundFurn(SCENE_PROPS.diningTable.x, SCENE_PROPS.diningTable.y, 0.82);
 
   // Washer & Dryer in upper-right Kitchen / Laundry alcove (below Bathroom 2)
   {
     const wdUnits = SCENE_PROPS.washerDryer;
+    const kitchenVis = getRoomVis("Kitchen");
     for (const u of wdUnits) {
       ctx.save();
+      ctx.globalAlpha = lerp(0.16, 1.0, kitchenVis);
       ctx.fillStyle = "rgba(0,0,0,0.22)";
       drawRoundedRect(ctx, u.x + 0.04, u.y - 0.04, u.w + 0.04, u.h + 0.04, 0.09);
       ctx.fill();
@@ -1601,6 +1635,7 @@ function drawScene() {
   // Playroom Computer Desk monitor & chair detail (bottom-right of Playroom / Bedroom_3)
   {
     ctx.save();
+    ctx.globalAlpha = lerp(0.16, 1.0, getRoomVis("Bedroom_3"));
     ctx.fillStyle = rgba(mixRgb([18, 28, 46], [54, 62, 72], dayFac), 0.92);
     drawRoundedRect(ctx, 5.88, -3.62, 0.82, 0.12, 0.04); ctx.fill(); // Ultrawide monitor
     ctx.fillStyle = rgba(mixRgb([34, 48, 76], [96, 88, 78], dayFac), 0.88);
@@ -1615,6 +1650,7 @@ function drawScene() {
   {
     const dx = SCENE_PROPS.drumSet.x, dy = SCENE_PROPS.drumSet.y;
     ctx.save();
+    ctx.globalAlpha = lerp(0.16, 1.0, getRoomVis("Bedroom_2"));
     // Bass drum
     ctx.fillStyle = rgba(mixRgb([42, 56, 84], [124, 112, 98], dayFac), 0.95);
     ctx.strokeStyle = rgba(furnEdge, 0.72); ctx.lineWidth = 0.04;
@@ -1707,6 +1743,9 @@ function drawScene() {
 
   // Garage Contents: 2 Motorcycles, 1 Large Trike, and Storage Boxes (neutral monochrome clay palette)
   {
+    const garageVis = getRoomVis("Garage");
+    ctx.save();
+    ctx.globalAlpha = lerp(0.16, 1.0, garageVis);
     const monoBody  = mixRgb([46, 56, 74], [122, 118, 112], dayFac);
     const monoMid   = mixRgb([36, 44, 60], [100, 96, 90], dayFac);
     const monoDark  = mixRgb([24, 30, 42], [74, 70, 66], dayFac);
@@ -1794,6 +1833,7 @@ function drawScene() {
       ctx.stroke();
       ctx.restore();
     }
+    ctx.restore();
   }
 
   // Per-Fixture High-Impact Filmic Interior Lighting (brighter, smooth screen roll-off)
@@ -2361,40 +2401,48 @@ function drawScene() {
     }
     ctx.restore();
 
-    // 2. Front-of-House Multicolor String Lights (eaves & left edge of front roof overhang)
+    // 2. Front-of-House Multicolor String Lights (continuous polyline sampled uniformly — zero corner kinks or double bulbs)
     if (cg > 0.005) {
-      const frontSegments = [
-        [-11.98, 7.45, -11.98, 3.05], // Primary Bedroom west facade
-        [-11.98, 3.05,  -8.16, 3.05], // Primary Bedroom front step
-        [ -8.16, 3.05,  -8.16, 1.08], // Foyer west facade
-        [ -8.32, 1.08,  -8.32,-7.05], // Left edge of front roof overhang (porch & garage)
+      const frontPoly = [
+        [-11.98,  7.45], // Primary Bedroom NW corner
+        [-11.98,  3.05], // Primary Bedroom SW corner
+        [ -8.32,  3.05], // Front roof overhang NW eave (straight line down Foyer, Porch & Garage)
+        [ -8.32, -7.05], // Front roof overhang SW corner
       ];
+      // Build cumulative arc-length table for uniform bulb spacing around corners
+      const cumLen = [0];
+      for (let s = 1; s < frontPoly.length; s++) {
+        cumLen.push(cumLen[s - 1] + Math.hypot(frontPoly[s][0] - frontPoly[s - 1][0], frontPoly[s][1] - frontPoly[s - 1][1]));
+      }
+      const totalLen = cumLen[cumLen.length - 1];
+      const spacing = 0.46;
+      const bulbCount = Math.max(2, Math.round(totalLen / spacing));
+
       ctx.save();
       ctx.globalCompositeOperation = "screen";
-      let bulbIdx = 0;
-      for (const [sx0, sy0, sx1, sy1] of frontSegments) {
-        const len = Math.hypot(sx1 - sx0, sy1 - sy0);
-        const count = Math.max(2, Math.round(len / 0.44));
-        for (let i = 0; i <= count; i++) {
-          const t = i / count;
-          const bx = lerp(sx0, sx1, t);
-          const by = lerp(sy0, sy1, t);
-          const col = xmasCols[bulbIdx % xmasCols.length];
-          const tw = 0.72 + 0.28 * Math.sin(nowSec * 2.9 + bulbIdx * 0.92);
-          const haloR = 0.56;
-          const g = ctx.createRadialGradient(bx, by, 0.02, bx, by, haloR);
-          g.addColorStop(0.00, rgba(col, 0.78 * tw * cg * (1 - 0.35 * dayFac)));
-          g.addColorStop(0.45, rgba(col, 0.26 * tw * cg * (1 - 0.35 * dayFac)));
-          g.addColorStop(1.00, rgba(col, 0));
-          ctx.fillStyle = g;
-          ctx.beginPath(); ctx.arc(bx, by, haloR, 0, Math.PI * 2); ctx.fill();
+      for (let bulbIdx = 0; bulbIdx <= bulbCount; bulbIdx++) {
+        const dist = (bulbIdx / bulbCount) * totalLen;
+        let seg = 0;
+        while (seg < cumLen.length - 2 && cumLen[seg + 1] < dist) seg++;
+        const segLen = Math.max(1e-6, cumLen[seg + 1] - cumLen[seg]);
+        const t = (dist - cumLen[seg]) / segLen;
+        const bx = lerp(frontPoly[seg][0], frontPoly[seg + 1][0], t);
+        const by = lerp(frontPoly[seg][1], frontPoly[seg + 1][1], t);
 
-          ctx.fillStyle = rgba(col, 0.96 * cg);
-          ctx.beginPath(); ctx.arc(bx, by, 0.062, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = rgba([255, 250, 240], 0.85 * tw * cg);
-          ctx.beginPath(); ctx.arc(bx, by, 0.026, 0, Math.PI * 2); ctx.fill();
-          bulbIdx++;
-        }
+        const col = xmasCols[bulbIdx % xmasCols.length];
+        const tw = 0.72 + 0.28 * Math.sin(nowSec * 2.9 + bulbIdx * 0.92);
+        const haloR = 0.38;
+        const g = ctx.createRadialGradient(bx, by, 0.015, bx, by, haloR);
+        g.addColorStop(0.00, rgba(col, 0.42 * tw * cg * (1 - 0.35 * dayFac)));
+        g.addColorStop(0.45, rgba(col, 0.14 * tw * cg * (1 - 0.35 * dayFac)));
+        g.addColorStop(1.00, rgba(col, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(bx, by, haloR, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = rgba(col, 0.86 * cg);
+        ctx.beginPath(); ctx.arc(bx, by, 0.056, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = rgba(mixRgb(col, [255, 244, 224], 0.25), 0.68 * tw * cg);
+        ctx.beginPath(); ctx.arc(bx, by, 0.022, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -2555,14 +2603,20 @@ function drawScene() {
     }
   }
 
-  // Subtle unlit marker dots for controllable OFF lights (so you can see & click them to turn ON) + tap feedback ring
+  // Subtle unlit marker dots for controllable OFF lights (very faint in darkened rooms)
   for (const r of state.rooms) {
+    const rmVis = r.interior ? getRoomVis(r.id) : Math.max(dayFac, 0.45);
+    const dotScale = lerp(0.38, 1.0, rmVis);
     for (const f of r.fixtures) {
       if (f.wallSwitchOnly || f.readOnly || f.kind === "string_lights" || f.curBright > 0.04) continue;
       for (const [lx, ly] of (f.pts || [])) {
         ctx.save();
-        ctx.fillStyle = dayFac > 0.35 ? "rgba(42, 36, 30, 0.28)" : "rgba(180, 198, 232, 0.22)";
-        ctx.strokeStyle = dayFac > 0.35 ? "rgba(255, 250, 240, 0.40)" : "rgba(210, 224, 250, 0.30)";
+        ctx.fillStyle = dayFac > 0.35
+          ? `rgba(42, 36, 30, ${(0.28 * dotScale).toFixed(3)})`
+          : `rgba(180, 198, 232, ${(0.22 * dotScale).toFixed(3)})`;
+        ctx.strokeStyle = dayFac > 0.35
+          ? `rgba(255, 250, 240, ${(0.40 * dotScale).toFixed(3)})`
+          : `rgba(210, 224, 250, ${(0.30 * dotScale).toFixed(3)})`;
         ctx.lineWidth = 0.024;
         ctx.beginPath();
         ctx.arc(lx, ly, 0.085, 0, Math.PI * 2);
