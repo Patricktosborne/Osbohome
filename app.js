@@ -211,11 +211,15 @@ const WINDOWS = [
 ];
 
 const PORTALS = [
-  { from: "Living_Room", to: "Foyer",          x0: -6.15, y0: 1.45, x1: -6.15, y1: 2.85, nx: -1, ny: 0 },
-  { from: "Foyer",       to: "Living_Room",    x0: -6.15, y0: 1.45, x1: -6.15, y1: 2.85, nx:  1, ny: 0 },
-  { from: "Living_Room", to: "Hallway",        x0: -5.45, y0: 3.58, x1: -4.15, y1: 3.58, nx:  0, ny: 1 },
-  { from: "Hallway",     to: "Living_Room",    x0: -5.45, y0: 3.58, x1: -4.15, y1: 3.58, nx:  0, ny:-1 },
-  { from: "Living_Room", to: "Dining_Room",    x0:  0.15, y0:-1.18, x1:  1.35, y1:-1.18, nx:  0, ny:-1 },
+  { from: "Living_Room",     to: "Foyer",           x0: -6.15, y0: 1.45, x1: -6.15, y1: 2.85, nx: -1, ny: 0 },
+  { from: "Foyer",           to: "Living_Room",     x0: -6.15, y0: 1.45, x1: -6.15, y1: 2.85, nx:  1, ny: 0 },
+  { from: "Living_Room",     to: "Hallway",         x0: -5.45, y0: 3.58, x1: -4.15, y1: 3.58, nx:  0, ny: 1 },
+  { from: "Hallway",         to: "Living_Room",     x0: -5.45, y0: 3.58, x1: -4.15, y1: 3.58, nx:  0, ny:-1 },
+  { from: "Primary_Bedroom", to: "Hallway",         x0: -6.15, y0: 3.72, x1: -6.15, y1: 4.56, nx:  1, ny: 0 },
+  { from: "Hallway",         to: "Primary_Bedroom", x0: -6.15, y0: 3.72, x1: -6.15, y1: 4.56, nx: -1, ny: 0 },
+  { from: "Bedroom_2",       to: "Hallway",         x0: -1.05, y0: 3.72, x1: -1.05, y1: 4.56, nx: -1, ny: 0 },
+  { from: "Hallway",         to: "Bedroom_2",       x0: -1.05, y0: 3.72, x1: -1.05, y1: 4.56, nx:  1, ny: 0 },
+  { from: "Living_Room",     to: "Dining_Room",     x0:  0.15, y0:-1.18, x1:  1.35, y1:-1.18, nx:  0, ny:-1 },
   { from: "Dining_Room", to: "Living_Room",    x0:  0.15, y0:-1.18, x1:  1.35, y1:-1.18, nx:  0, ny: 1 },
   { from: "Dining_Room", to: "Breakfast_Nook", x0:  3.50, y0:-5.50, x1:  3.50, y1:-4.45, nx:  1, ny: 0 },
   { from: "Kitchen",     to: "Breakfast_Nook", x0:  5.65, y0:-6.10, x1:  5.65, y1:-4.95, nx: -1, ny: 0 },
@@ -350,9 +354,9 @@ const state = {
   christmasOn: true,
   christmasGlow: 1.0,
   camera: {
-    x: -8.35,
-    y: 2.55,
-    angleRad: 205 * Math.PI / 180,
+    x: -8.32,
+    y: -1.32,
+    angleRad: 132 * Math.PI / 180,
     spotlightOn: false,
     spotlightGlow: 0,
     visionMode: "auto", // auto | ir | color
@@ -1421,103 +1425,99 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Garage Contents: 2 Motorcycles, 1 Large Trike, and Storage Boxes
+  // Garage Contents: 2 Motorcycles, 1 Large Trike, and Storage Boxes (neutral monochrome clay palette)
   {
-    const drawMotorcycle = (mx, my, tankRgb) => {
+    const monoBody  = mixRgb([46, 56, 74], [122, 118, 112], dayFac);
+    const monoMid   = mixRgb([36, 44, 60], [100, 96, 90], dayFac);
+    const monoDark  = mixRgb([24, 30, 42], [74, 70, 66], dayFac);
+    const monoTrim  = mixRgb([96, 108, 128], [164, 160, 154], dayFac);
+
+    const drawMotorcycle = (mx, my) => {
       ctx.save();
       ctx.translate(mx, my);
       // Drop shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.30)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
       drawRoundedRect(ctx, -1.12, -0.34, 2.28, 0.62, 0.24); ctx.fill();
-      // Front & rear tires (facing left / West toward garage door)
-      ctx.fillStyle = "rgba(16, 20, 28, 0.96)";
-      drawRoundedRect(ctx, -1.14, -0.11, 0.54, 0.22, 0.09); ctx.fill(); // Front tire
-      drawRoundedRect(ctx,  0.54, -0.14, 0.58, 0.28, 0.10); ctx.fill(); // Rear tire
+      // Front & rear tires
+      ctx.fillStyle = rgba(monoDark, 0.96);
+      drawRoundedRect(ctx, -1.14, -0.11, 0.54, 0.22, 0.09); ctx.fill();
+      drawRoundedRect(ctx,  0.54, -0.14, 0.58, 0.28, 0.10); ctx.fill();
       // Exhaust pipe
-      ctx.strokeStyle = rgba(mixRgb([124, 134, 152], [178, 174, 168], dayFac), 0.72);
+      ctx.strokeStyle = rgba(monoTrim, 0.65);
       ctx.lineWidth = 0.055;
       ctx.beginPath(); ctx.moveTo(-0.05, -0.22); ctx.lineTo(0.86, -0.22); ctx.stroke();
-      // Frame & Saddle seat
-      ctx.fillStyle = rgba(mixRgb([34, 42, 58], [62, 58, 54], dayFac), 0.96);
+      // Frame & saddle
+      ctx.fillStyle = rgba(monoMid, 0.96);
       drawRoundedRect(ctx, -0.58, -0.18, 1.30, 0.36, 0.14); ctx.fill();
-      // Fuel tank
-      ctx.fillStyle = rgba(tankRgb, 0.94);
+      // Fuel tank (monochrome)
+      ctx.fillStyle = rgba(monoBody, 0.96);
       ctx.strokeStyle = rgba(furnEdge, 0.65); ctx.lineWidth = 0.035;
       drawRoundedRect(ctx, -0.52, -0.22, 0.56, 0.44, 0.18); ctx.fill(); ctx.stroke();
-      // Handlebars & grips
-      ctx.strokeStyle = rgba(mixRgb([140, 154, 176], [190, 186, 178], dayFac), 0.88);
+      // Handlebars
+      ctx.strokeStyle = rgba(monoTrim, 0.85);
       ctx.lineWidth = 0.065; ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(-0.74, -0.44); ctx.quadraticCurveTo(-0.84, 0, -0.74, 0.44);
       ctx.stroke();
       // Headlight
-      ctx.fillStyle = "rgba(232, 242, 255, 0.72)";
-      ctx.beginPath(); ctx.arc(-0.92, 0, 0.09, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgba(monoTrim, 0.85);
+      ctx.beginPath(); ctx.arc(-0.92, 0, 0.085, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     };
 
-    // Motorcycle #1 (upper garage bay) & Motorcycle #2 (middle garage bay)
-    drawMotorcycle(-3.55, -2.25, mixRgb([96, 54, 58], [156, 74, 66], dayFac));
-    drawMotorcycle(-3.55, -3.95, mixRgb([56, 78, 114], [92, 122, 154], dayFac));
+    // Motorcycle #1 (upper) & Motorcycle #2 (middle)
+    drawMotorcycle(-3.55, -2.15);
+    drawMotorcycle(-3.55, -3.65);
 
-    // Large Trike (lower garage bay — wide dual rear wheels, cruiser trunk & handlebars)
+    // Large Trike (neutral monochrome)
     {
-      const tx = -3.35, ty = -5.75;
+      const tx = -3.40, ty = -5.20;
       ctx.save();
       ctx.translate(tx, ty);
-      // Drop shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.30)";
       drawRoundedRect(ctx, -1.32, -0.78, 2.74, 1.48, 0.34); ctx.fill();
-      // Single front tire (left) + Dual wide rear tires (right)
-      ctx.fillStyle = "rgba(16, 20, 28, 0.96)";
-      drawRoundedRect(ctx, -1.36, -0.14, 0.58, 0.28, 0.10); ctx.fill(); // Front tire
-      drawRoundedRect(ctx,  0.48,  0.42, 0.68, 0.30, 0.10); ctx.fill(); // Rear top tire
-      drawRoundedRect(ctx,  0.48, -0.72, 0.68, 0.30, 0.10); ctx.fill(); // Rear bottom tire
-      // Wide rear fenders & trike rear trunk body
-      ctx.fillStyle = rgba(mixRgb([58, 68, 88], [118, 112, 104], dayFac), 0.96);
-      ctx.strokeStyle = rgba(furnEdge, 0.68); ctx.lineWidth = 0.04;
+      ctx.fillStyle = rgba(monoDark, 0.96);
+      drawRoundedRect(ctx, -1.36, -0.14, 0.58, 0.28, 0.10); ctx.fill();
+      drawRoundedRect(ctx,  0.48,  0.42, 0.68, 0.30, 0.10); ctx.fill();
+      drawRoundedRect(ctx,  0.48, -0.72, 0.68, 0.30, 0.10); ctx.fill();
+      ctx.fillStyle = rgba(monoBody, 0.96);
+      ctx.strokeStyle = rgba(furnEdge, 0.65); ctx.lineWidth = 0.04;
       drawRoundedRect(ctx, 0.24, -0.66, 0.98, 1.32, 0.24); ctx.fill(); ctx.stroke();
-      // Cruiser front fairing / tank & dual-rider saddle
-      ctx.fillStyle = rgba(mixRgb([42, 50, 68], [86, 80, 74], dayFac), 0.96);
+      ctx.fillStyle = rgba(monoMid, 0.96);
       drawRoundedRect(ctx, -0.62, -0.26, 1.15, 0.52, 0.18); ctx.fill();
-      ctx.fillStyle = rgba(mixRgb([78, 92, 118], [142, 134, 124], dayFac), 0.95);
+      ctx.fillStyle = rgba(monoBody, 0.96);
       drawRoundedRect(ctx, -0.72, -0.28, 0.60, 0.56, 0.20); ctx.fill(); ctx.stroke();
-      // Wide cruiser handlebars
-      ctx.strokeStyle = rgba(mixRgb([146, 160, 182], [198, 194, 186], dayFac), 0.90);
+      ctx.strokeStyle = rgba(monoTrim, 0.85);
       ctx.lineWidth = 0.075; ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(-0.88, -0.54); ctx.quadraticCurveTo(-1.02, 0, -0.88, 0.54);
       ctx.stroke();
-      // Headlight & dual taillights
-      ctx.fillStyle = "rgba(232, 242, 255, 0.76)";
-      ctx.beginPath(); ctx.arc(-1.10, 0, 0.11, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(218, 72, 72, 0.65)";
-      ctx.fillRect(1.16,  0.34, 0.07, 0.24);
-      ctx.fillRect(1.16, -0.58, 0.07, 0.24);
+      ctx.fillStyle = rgba(monoTrim, 0.85);
+      ctx.beginPath(); ctx.arc(-1.10, 0, 0.10, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
-    // Garage Storage Boxes (neatly stacked along the east wall & corners)
+    // Garage Storage Boxes (neutral monochrome, along bottom wall & bottom-right corner)
     const boxes = [
-      [-1.08, -2.20, 0.82, 0.72],
-      [-0.98, -3.02, 0.72, 0.66],
-      [-1.12, -3.76, 0.86, 0.64],
-      [-0.96, -4.55, 0.70, 0.70],
-      [-1.14, -5.42, 0.88, 0.76],
-      [-5.96, -2.05, 0.64, 0.70],
-      [-5.96, -6.82, 0.74, 0.62],
+      [-5.85, -6.92, 0.78, 0.64],
+      [-4.98, -6.92, 0.82, 0.66],
+      [-4.06, -6.92, 0.74, 0.60],
+      [-3.18, -6.92, 0.86, 0.64],
+      [-2.18, -6.92, 0.80, 0.68],
+      [-1.26, -6.92, 0.96, 0.76],
+      [-1.12, -6.08, 0.86, 0.72],
+      [-1.04, -5.28, 0.78, 0.66],
     ];
     for (const [bx, by, bw, bh] of boxes) {
       ctx.save();
-      ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.20)";
       drawRoundedRect(ctx, bx + 0.04, by - 0.04, bw + 0.04, bh + 0.04, 0.05); ctx.fill();
-      ctx.fillStyle = rgba(mixRgb([68, 58, 48], [156, 128, 94], dayFac), 0.94);
-      ctx.strokeStyle = rgba(mixRgb([38, 32, 28], [98, 78, 56], dayFac), 0.75);
+      ctx.fillStyle = rgba(monoBody, 0.92);
+      ctx.strokeStyle = rgba(furnEdge, 0.68);
       ctx.lineWidth = 0.035;
       drawRoundedRect(ctx, bx, by, bw, bh, 0.05); ctx.fill(); ctx.stroke();
-      // Cardboard center tape seam
-      ctx.strokeStyle = rgba(mixRgb([96, 82, 66], [188, 160, 124], dayFac), 0.55);
-      ctx.lineWidth = 0.06;
+      ctx.strokeStyle = rgba(monoTrim, 0.36);
+      ctx.lineWidth = 0.05;
       ctx.beginPath();
       ctx.moveTo(bx + 0.06, by + bh * 0.5); ctx.lineTo(bx + bw - 0.06, by + bh * 0.5);
       ctx.stroke();
@@ -1851,6 +1851,24 @@ function drawScene() {
     ctx.beginPath(); ctx.moveTo(w.x0, w.y0); ctx.lineTo(w.x1, w.y1); ctx.stroke();
   }
 
+  // Architectural Front Roof Overhang (Porch & Garage eave line x: -8.30 .. -6.15, y: -7.05 .. 1.08)
+  {
+    ctx.save();
+    ctx.fillStyle = dayFac > 0.35 ? "rgba(255, 248, 236, 0.08)" : "rgba(180, 204, 240, 0.05)";
+    ctx.fillRect(-8.30, -7.05, 2.15, 8.13);
+    ctx.strokeStyle = rgba(wallRim, 0.55);
+    ctx.lineWidth = 0.055;
+    ctx.setLineDash([0.22, 0.14]);
+    ctx.beginPath();
+    ctx.moveTo(-6.15, 1.08);
+    ctx.lineTo(-8.30, 1.08);
+    ctx.lineTo(-8.30, -7.05);
+    ctx.lineTo(-6.15, -7.05);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   // Christmas Tree (left of Living Room fireplace) + Front-of-House Multicolor String Lights
   if (state.christmasGlow > 0.005) {
     const cg = state.christmasGlow;
@@ -1938,12 +1956,12 @@ function drawScene() {
     ctx.restore();
     ctx.restore();
 
-    // 2. Front-of-House Multicolor String Lights (eaves & facade only)
+    // 2. Front-of-House Multicolor String Lights (eaves & left edge of front roof overhang)
     const frontSegments = [
       [-11.98, 7.45, -11.98, 3.05], // Primary Bedroom west facade
       [-11.98, 3.05,  -8.16, 3.05], // Primary Bedroom front step
       [ -8.16, 3.05,  -8.16, 1.08], // Foyer west facade
-      [ -6.22,-1.18,  -6.22,-7.05], // Garage front facade
+      [ -8.32, 1.08,  -8.32,-7.05], // Left edge of front roof overhang (porch & garage)
     ];
     ctx.save();
     ctx.globalCompositeOperation = "screen";
