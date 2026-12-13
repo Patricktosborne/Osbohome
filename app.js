@@ -1874,20 +1874,23 @@ function drawScene() {
       }
 
       if (f.kind === "fairy" && f.strand) {
-        // Independently controlled fairy-light smart plug strand + warm room glow!
+        // Delicate warm-white twinkling fairy-light strand (uses soft screen blend so it stays airy & never over-orange)
         const [sx0, sy0, sx1, sy1, count, gx, gy] = f.strand;
-        const fCol = [f.curR * 0.96, f.curG * 0.96, f.curB * 0.96];
+        const fCol = mixRgb([f.curR, f.curG, f.curB], [255, 242, 218], 0.48);
         const fgain = f.curBright * dayAtten;
 
-        // Gentle warm ambient lift inside the room from the fairy plug
-        ctx.fillStyle = rgba(fCol, 0.09 * fgain);
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+
+        // Subtle warm ambient lift inside the room from the fairy plug
+        ctx.fillStyle = rgba(fCol, 0.045 * fgain);
         ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
 
-        // Warm radial glow radiating into the room from the fairy strand
-        const glowR = (f.pts[0] && f.pts[0][2]) ? f.pts[0][2] : 2.2;
+        // Soft radial glow radiating into the room from the fairy strand
+        const glowR = (f.pts[0] && f.pts[0][2]) ? f.pts[0][2] : 2.1;
         const fglow = ctx.createRadialGradient(gx, gy, 0.08, gx, gy, glowR);
-        fglow.addColorStop(0.00, rgba(fCol, 0.52 * fgain));
-        fglow.addColorStop(0.45, rgba(fCol, 0.22 * fgain));
+        fglow.addColorStop(0.00, rgba(fCol, 0.30 * fgain));
+        fglow.addColorStop(0.45, rgba(fCol, 0.12 * fgain));
         fglow.addColorStop(1.00, rgba(fCol, 0));
         ctx.fillStyle = fglow;
         ctx.beginPath(); ctx.arc(gx, gy, glowR, 0, Math.PI * 2); ctx.fill();
@@ -1898,15 +1901,16 @@ function drawScene() {
           const bx = lerp(sx0, sx1, t);
           const by = lerp(sy0, sy1, t) + Math.sin(t * Math.PI * 3) * 0.04;
           const tw = 0.65 + 0.35 * Math.sin(nowSec * 4.0 + i * 1.37 + sx0);
-          const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.22);
-          bg.addColorStop(0, rgba(fCol, 0.90 * tw * f.curBright));
+          const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.19);
+          bg.addColorStop(0, rgba(fCol, 0.62 * tw * f.curBright));
           bg.addColorStop(1, rgba(fCol, 0));
           ctx.fillStyle = bg;
-          ctx.beginPath(); ctx.arc(bx, by, 0.22, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(bx, by, 0.19, 0, Math.PI * 2); ctx.fill();
 
-          ctx.fillStyle = rgba([255, 248, 224], 0.96 * tw * f.curBright);
-          ctx.beginPath(); ctx.arc(bx, by, 0.036, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = rgba([255, 250, 236], 0.88 * tw * f.curBright);
+          ctx.beginPath(); ctx.arc(bx, by, 0.032, 0, Math.PI * 2); ctx.fill();
         }
+        ctx.restore();
         continue;
       }
 
