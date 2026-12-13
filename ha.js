@@ -8,6 +8,7 @@
 
 (function () {
   const HA_STORAGE_KEY = "osbohome_ha_bridge_v1";
+  const HA_MAP_VERSION = 2;
 
   function loadStored() {
     try {
@@ -15,8 +16,9 @@
       if (raw) return JSON.parse(raw);
     } catch {}
     return {
-      url: "http://homeassistant.local:8123",
+      url: "http://homeassistant.local",
       token: "",
+      mapVersion: HA_MAP_VERSION,
       map: {
         fixtures: {},
         climate: "",
@@ -66,14 +68,26 @@
   }
 
   const stored = loadStored();
-  if (!stored.map) stored.map = {};
+  if (!stored.map || stored.mapVersion !== HA_MAP_VERSION) {
+    // Reset old fuzzy fixture guesses on schema upgrade while keeping saved URL & token!
+    stored.map = {
+      fixtures: {},
+      climate: (stored.map && stored.map.climate) || "",
+      sprinklers: (stored.map && stored.map.sprinklers) || {},
+      speakers: (stored.map && stored.map.speakers) || {},
+      camera: (stored.map && stored.map.camera) || "",
+      cameraSpotlight: (stored.map && stored.map.cameraSpotlight) || "",
+      luxSensors: (stored.map && stored.map.luxSensors) || {},
+    };
+    stored.mapVersion = HA_MAP_VERSION;
+  }
   stored.map.fixtures = stored.map.fixtures || {};
   stored.map.sprinklers = stored.map.sprinklers || {};
   stored.map.speakers = stored.map.speakers || {};
   stored.map.luxSensors = stored.map.luxSensors || {};
 
   const bridge = {
-    url: stored.url || "http://homeassistant.local:8123",
+    url: stored.url || "http://homeassistant.local",
     token: stored.token || "",
     map: stored.map,
     status: "disconnected", // disconnected | connecting | connected | error
@@ -94,6 +108,7 @@
         localStorage.setItem(HA_STORAGE_KEY, JSON.stringify({
           url: this.url,
           token: this.token,
+          mapVersion: HA_MAP_VERSION,
           map: this.map,
         }));
       } catch {}
@@ -206,9 +221,9 @@
             if (Array.isArray(states)) {
               this.entities = {};
               for (const s of states) this.entities[s.entity_id] = s;
+              this.applyDefaultFixtureLinks();
               const mappedCount = this.countMapped();
               this.setStatus("connected", `Live · ${states.length} entities (${mappedCount} linked)`);
-              if (mappedCount === 0) this.autoMatch(true);
               this.applyAllMappedStates();
               this.renderMapper();
             }
@@ -532,6 +547,29 @@
       const eid = this.map.cameraSpotlight;
       const domain = eid.split(".")[0];
       this.callService(domain, this.hooks.state.camera.spotlightOn ? "turn_on" : "turn_off", {}, { entity_id: eid });
+    },
+
+    applyDefaultFixtureLinks() {
+      if (!this.hooks) return;
+      let changed = false;
+      for (const rm of this.hooks.state.rooms) {
+        for (const fx of rm.fixtures) {
+          if (fx.wallSwitchOnly) continue;
+          const key = `${rm.id}::${fx.id}`;
+          if (!this.map.fixtures[key] && fx.haEntity && this.entities[fx.haEntity]) {
+            this.map.fixtures[key] = fx.haEntity;
+            changed = true;
+          }
+          if (!this.map.fixtures[key] && fx.kind === "tv") {
+            const tv = Object.values(this.entities).find(e =>
+              e.entity_id.startsWith("media_player.") &&
+              `${e.entity_id} ${(e.attributes && e.attributes.friendly_name) || ""}`.toLowerCase().includes("tv")
+            );
+            if (tv) { this.map.fixtures[key] = tv.entity_id; changed = true; }
+          }
+        }
+      }
+      if (changed) this.save();
     },
 
     // ----------------------------------------------------------------------

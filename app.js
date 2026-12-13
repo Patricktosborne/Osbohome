@@ -8,8 +8,8 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v8";
-const PREV_STORAGE_KEY = "osbohome_latest_config_v7";
+const STORAGE_KEY = "osbohome_latest_config_v9";
+const PREV_STORAGE_KEY = "osbohome_latest_config_v8";
 const PRESETS_KEY = "osbohome_saved_presets_v1";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
@@ -23,11 +23,13 @@ const DRIVEWAY_ANCHOR = { x: -9.85, y: -4.25 };
 
 const DEFAULT_ROOM_DEFS = [
   {
-    id: "Primary_Bedroom", label: "Primary Bed", interior: true,
+    id: "Primary_Bedroom", label: "Our Bedroom", interior: true,
     rect: [-11.9, 3.05, -6.15, 7.50],
     fixtures: [
-      { id: "ceiling", name: "Ceiling Fixture", pts: [[-8.9, 5.3, 4.4]], on: false },
-      { id: "dresser", name: "Dresser Lamp",    pts: [[-8.7, 3.5, 2.5]], on: false },
+      { id: "globe",         name: "Globe",              haEntity: "light.our_bedroom_globe",              pts: [[-10.27, 6.92, 2.8]], on: false },
+      { id: "globe_dad",     name: "Globe Dad",          haEntity: "light.our_bedroom_globe_dad",          pts: [[-7.54,  6.92, 2.8]], on: false },
+      { id: "chest_lamp",    name: "Bedroom Chest Lamp", haEntity: "light.our_bedroom_bedroom_chest_lamp", pts: [[-8.08,  3.45, 2.8]], on: false },
+      { id: "ceiling",       name: "Ceiling Fixture",    wallSwitchOnly: true,                             pts: [[-8.90,  5.30, 4.4]], on: false },
     ],
     brightness: 0.85, hex: "#ffd6a5",
   },
@@ -50,12 +52,13 @@ const DEFAULT_ROOM_DEFS = [
     brightness: 0.75, hex: "#ffdfb5",
   },
   {
-    id: "Bedroom_2", label: "Bedroom 2", interior: true,
+    id: "Bedroom_2", label: "Boys Room", interior: true,
     rect: [-1.05, 3.58, 3.50, 7.50],
     fixtures: [
-      { id: "bed2_can",     name: "Ceiling Light",              pts: [[1.2, 5.5, 3.9]], on: false },
-      { id: "bed2_dresser", name: "Dresser",                    pts: [[-0.08, 3.98, 2.5]], on: false },
-      { id: "kids_strings", name: "Kids Colorful String Lights", kind: "colorful_strings", strand: [3.34, 7.15, 3.34, 3.85, 11, 2.55, 5.50], pts: [[2.55, 5.50, 3.2]], hex: "#ff9de2", brightness: 0.90, on: true },
+      { id: "hue_color_eli",   name: "Hue Color Eli",             haEntity: "light.boys_room_hue_color_eli",          pts: [[-0.68, 5.22, 2.9]], on: false },
+      { id: "nightstand_lamp", name: "Nightstand Lamp (1200lm)",  haEntity: "light.boys_room_garage_1200_lumen_spot", pts: [[ 1.16, 3.94, 3.0]], on: false },
+      { id: "lightstrip_eli",  name: "Hue Lightstrip Eli",        haEntity: "light.boys_room_hue_lightstrip_eli",     pts: [[ 1.16, 4.22, 2.6]], on: false },
+      { id: "kids_strings",    name: "Kids Colorful String Lights", kind: "colorful_strings", strand: [3.34, 7.15, 3.34, 3.85, 11, 2.55, 5.50], pts: [[2.55, 5.50, 3.2]], hex: "#ff9de2", brightness: 0.90, on: true },
     ],
     brightness: 0.85, hex: "#ffe2bd",
   },
@@ -80,11 +83,11 @@ const DEFAULT_ROOM_DEFS = [
           [-0.5, 2.2, 2.6], [-0.5, 0.0, 2.6],
         ],
       },
-      { id: "tripod", name: "Tripod Floor Lamp", pts: [[-5.4, -0.7, 2.7]], on: true },
-      { id: "tv", name: "Living Room TV", kind: "tv", pts: [[-2.38, -0.98, 3.8]], on: true },
-      { id: "mantle_fairy", name: "Mantle Fairy Plug", kind: "fairy", strand: [-3.20, -0.94, -1.55, -0.94, 9, -2.38, -0.55], pts: [[-2.38, -0.94, 2.2]], hex: "#ffd484", brightness: 0.90, on: true },
-      { id: "piano_light",  name: "Piano Light",       pts: [[0.52, 2.95, 2.8]], hex: "#ffe0b0", brightness: 0.88, on: true },
-      { id: "piano_fairy",  name: "Piano Fairy Plug",  kind: "fairy", strand: [-0.14,  3.02,  1.18,  3.02, 8,  0.52,  2.65], pts: [[ 0.52,  3.02, 2.1]], hex: "#ffd484", brightness: 0.90, on: true },
+      { id: "tripod",       name: "Living Room Front Chair", haEntity: "light.living_room_living_room_front_chair", pts: [[-5.4, -0.7, 2.9]], on: true },
+      { id: "piano_light",  name: "Piano Lamp",              haEntity: "light.living_room_piano_lamp",              pts: [[0.52, 2.95, 2.8]], hex: "#ffe0b0", brightness: 0.88, on: true },
+      { id: "tv",           name: "Living Room TV",          kind: "tv",                                            pts: [[-2.38, -0.98, 3.8]], on: true },
+      { id: "mantle_fairy", name: "Mantle Fairy Plug",       kind: "fairy", strand: [-3.20, -0.94, -1.55, -0.94, 9, -2.38, -0.55], pts: [[-2.38, -0.94, 2.2]], hex: "#ffd484", brightness: 0.90, on: true },
+      { id: "piano_fairy",  name: "Piano Fairy Plug",        kind: "fairy", strand: [-0.14,  3.02,  1.18,  3.02, 8,  0.52,  2.65], pts: [[ 0.52,  3.02, 2.1]], hex: "#ffd484", brightness: 0.90, on: true },
     ],
     brightness: 0.90, hex: "#ffd8a8",
   },
@@ -92,7 +95,9 @@ const DEFAULT_ROOM_DEFS = [
     id: "Garage", label: "Garage", interior: true,
     rect: [-6.15, -7.05, -0.05, -1.18],
     fixtures: [
-      { id: "overhead", name: "Garage Overhead", pts: [[-3.1, -4.1, 4.8]], on: false },
+      { id: "overhead",    name: "Garage Ceiling", haEntity: "light.garage_garage_ceiling", pts: [[-3.10, -4.10, 4.6]], on: false },
+      { id: "garage_tall", name: "Garage Tall",    haEntity: "light.garage_garage_tall",    pts: [[-0.55, -1.65, 3.0]], on: false },
+      { id: "office",      name: "Office",         haEntity: "light.garage_office",         pts: [[-0.55, -6.55, 3.0]], on: false },
     ],
     brightness: 0.80, hex: "#f0f5ff",
   },
@@ -100,7 +105,7 @@ const DEFAULT_ROOM_DEFS = [
     id: "Dining_Room", label: "Dining Room", interior: true,
     rect: [-0.05, -5.80, 3.50, -1.18],
     fixtures: [
-      { id: "pendant", name: "Drum Pendant", pts: [[1.7, -3.5, 4.0]], on: true },
+      { id: "pendant",      name: "Drum Pendant",      haEntity: "light.dining_room_hue_color_downlight_1", pts: [[1.7, -3.5, 4.0]], on: true },
       { id: "dining_fairy", name: "Window Fairy Plug", kind: "fairy", strand: [0.68, -5.72, 2.62, -5.72, 10, 1.65, -5.20], pts: [[1.65, -5.72, 2.3]], hex: "#ffd484", brightness: 0.90, on: true },
     ],
     brightness: 0.85, hex: "#ffd49e",
@@ -109,7 +114,7 @@ const DEFAULT_ROOM_DEFS = [
     id: "Breakfast_Nook", label: "Breakfast Nook", interior: true,
     rect: [3.50, -7.05, 5.65, -3.80],
     fixtures: [
-      { id: "nook_can", name: "Nook Can Light", pts: [[4.6, -5.5, 3.0]], on: false },
+      { id: "nook_can", name: "Ali Office Light", haEntity: "light.kitchen_ali_office_light", pts: [[4.6, -5.5, 3.2]], on: false },
     ],
     brightness: 0.85, hex: "#ffe0b8",
   },
@@ -121,16 +126,18 @@ const DEFAULT_ROOM_DEFS = [
       [7.25, -2.40], [7.25, -3.80], [5.65, -3.80],
     ],
     fixtures: [
-      { id: "main", name: "Main Ceiling Cans", pts: [[7.8, -5.3, 3.9], [8.5, -3.4, 2.5]], on: true },
-      { id: "sink", name: "Over-Sink Can",     pts: [[9.5, -5.2, 2.4]], on: true },
+      { id: "fridge_can", name: "Kitchen Fridge Light", haEntity: "light.kitchen_kitchen_fridge_light", pts: [[6.2, -4.2, 3.0]], on: true },
+      { id: "main",       name: "Main Ceiling Cans",    pts: [[7.8, -5.3, 3.9], [8.5, -3.4, 2.5]], on: true },
+      { id: "sink",       name: "Over-Sink Can",        pts: [[9.5, -5.2, 2.4]], on: true },
     ],
     brightness: 0.95, hex: "#fff4e2",
   },
   {
-    id: "Bedroom_3", label: "Bedroom 3", interior: true,
+    id: "Bedroom_3", label: "Playroom", interior: true,
     rect: [3.50, -3.80, 7.25, -0.36],
     fixtures: [
-      { id: "bed3_can", name: "Ceiling Light", pts: [[5.35, -2.05, 3.6]], on: false },
+      { id: "bed3_can",      name: "Playroom Ceiling", haEntity: "light.playroom_hue_color_downlight_playroom", pts: [[5.35, -2.05, 3.8]], on: false },
+      { id: "playroom_tall", name: "Playroom Tall",    haEntity: "light.playroom_playroom_tall",                pts: [[3.88, -3.42, 3.0]], on: false },
     ],
     brightness: 0.85, hex: "#ffdfb5",
   },
@@ -143,10 +150,14 @@ const DEFAULT_ROOM_DEFS = [
     brightness: 0.85, hex: "#f4f8ff",
   },
   {
-    id: "Front_Porch", label: "Front Porch", interior: false,
-    rect: [-8.30, -1.32, -6.15, 1.08],
+    id: "Front_Porch", label: "Front Yard", interior: false,
+    rect: [-13.20, -1.40, -6.15, 7.50],
     fixtures: [
-      { id: "lantern", name: "Porch Carriage Lantern", pts: [[-7.15, -0.15, 3.2]], on: true },
+      { id: "lantern",           name: "Porch Carriage Lantern",                                         pts: [[-7.15, -0.15, 3.0]], on: true },
+      { id: "front_spot_1",      name: "Front Yard Spot 1",      haEntity: "light.front_yard_front_yard_spot_1",  pts: [[-9.45,  0.85, 3.2]], on: true },
+      { id: "front_spot_2",      name: "Front Yard Spot 2",      haEntity: "light.front_yard_front_yard_spot_2",  pts: [[-11.20, 1.45, 3.2]], on: true },
+      { id: "house_front_spot2", name: "House Front Spot 2",     haEntity: "light.front_yard_house_front_spot_2", pts: [[-12.35, 3.45, 3.2]], on: true },
+      { id: "house_front_spot",  name: "House Front Spot",       haEntity: "light.front_yard_house_front_spot",   pts: [[-12.35, 5.85, 3.2]], on: true },
     ],
     brightness: 0.90, hex: "#ffc882",
   },
@@ -174,18 +185,11 @@ const DEFAULT_ROOM_DEFS = [
         brightness: 0.92,
         on: true,
       },
-      {
-        id: "backyard_lights",
-        name: "Backyard Lights",
-        onOffOnly: true,
-        pts: [
-          [5.20, 7.55, 3.1], [8.20, 7.55, 3.1],
-          [10.10, 2.20, 3.1], [10.10, 5.60, 3.1],
-        ],
-        hex: "#ffd08a",
-        brightness: 0.90,
-        on: true,
-      },
+      { id: "fence_light",    name: "Fence Light",              haEntity: "light.back_yard_fence_light",                  pts: [[5.20, 7.55, 3.2]], hex: "#ffd08a", brightness: 0.90, on: true },
+      { id: "lily_wall",      name: "Hue Lily Garden Wall",     haEntity: "light.back_yard_hue_lily_outdoor_garden_wall", pts: [[8.20, 7.55, 3.2]], hex: "#ffd08a", brightness: 0.90, on: true },
+      { id: "spot_corner",    name: "Hue Outdoor Spot Corner",  haEntity: "light.back_yard_hue_outdoor_spot_corner",      pts: [[10.10, 7.25, 3.2]], hex: "#ffd08a", brightness: 0.90, on: true },
+      { id: "spot_small_2",   name: "Hue Outdoor Spot Small 2", haEntity: "light.back_yard_hue_outdoor_spot_small_2",     pts: [[10.10, 4.65, 3.2]], hex: "#ffd08a", brightness: 0.90, on: true },
+      { id: "spot_small",     name: "Outdoor Spot Small",       haEntity: "light.back_yard_outdoor_spot_small",           pts: [[10.10, 2.05, 3.2]], hex: "#ffd08a", brightness: 0.90, on: true },
     ],
     brightness: 0.92, hex: "#ffc678",
   },
@@ -230,7 +234,8 @@ const FURNITURE = [
   { room: "Bathroom_1", x: -3.05, y: 6.05, w: 0.62, h: 1.35, r: 0.06, z: 0.68 },
   { room: "Bathroom_1", x: -4.00, y: 6.95, w: 0.45, h: 0.45, r: 0.14, z: 0.42 },
   { room: "Bedroom_2", x: 0.95, y: 5.65, w: 2.25, h: 1.65, r: 0.12, z: 1.05 },
-  { room: "Bedroom_2", x: -0.82, y: 3.68, w: 1.50, h: 0.52, r: 0.06, z: 0.72 },
+  { room: "Bedroom_2", x: -0.96, y: 4.55, w: 0.52, h: 1.35, r: 0.06, z: 0.76 },
+  { room: "Bedroom_2", x: 0.84, y: 3.66, w: 0.64, h: 0.52, r: 0.06, z: 0.52 },
   { room: "Living_Room", x: -3.90, y: 1.95, w: 2.40, h: 0.86, r: 0.14, z: 0.68 },
   { room: "Living_Room", x: -5.25, y: -0.45, w: 0.92, h: 0.92, r: 0.14, z: 0.62 },
   { room: "Living_Room", x: -3.25, y: -1.12, w: 1.75, h: 0.36, r: 0.04, z: 0.85 },
@@ -240,8 +245,8 @@ const FURNITURE = [
   { room: "Kitchen", x: 5.74, y: -4.60, w: 0.86, h: 0.76, r: 0.06, z: 1.35 },
   { room: "Kitchen", x: 6.64, y: -4.48, w: 0.58, h: 0.64, r: 0.04, z: 0.82 },
   { room: "Breakfast_Nook", x: 3.65, y: -6.95, w: 1.85, h: 0.65, r: 0.06, z: 0.65 },
-  { room: "Bedroom_3", x: 3.85, y: -3.55, w: 1.85, h: 1.35, r: 0.12, z: 0.55 },
-  { room: "Bedroom_3", x: 6.75, y: -2.85, w: 0.42, h: 1.45, r: 0.05, z: 0.90 },
+  { room: "Bedroom_3", x: 5.45, y: -3.72, w: 1.66, h: 0.64, r: 0.06, z: 0.75 },
+  { room: "Bedroom_3", x: 6.75, y: -2.45, w: 0.42, h: 1.25, r: 0.05, z: 0.90 },
 ];
 
 function getStudioCityNowHour() {
@@ -285,7 +290,8 @@ function hydrateRooms(defs) {
     }
   } catch {}
 
-  const freshIds = new Set(["Backyard_Patio", "Kitchen", "Living_Room", "Bedroom_2", "Bathroom_1"]);
+  // Skip stale v8 fixture layouts so all newly placed Hue lights & rooms load cleanly
+  const freshIds = new Set(defs.map(d => d.id));
   return defs.map(def => {
     const ov = (saved && !(migratedFromV6 && freshIds.has(def.id))) ? saved[def.id] : null;
     const srcFixtures = (ov && Array.isArray(ov.fixtures)) ? ov.fixtures : def.fixtures;
@@ -301,6 +307,7 @@ function hydrateRooms(defs) {
         id: f.id || `fx_${Math.random().toString(36).slice(2, 7)}`,
         name: f.name || "Light",
         kind: f.kind || "light",
+        haEntity: f.haEntity || "",
         strand: f.strand || null,
         strands: f.strands || null,
         onOffOnly: !!f.onOffOnly,
@@ -1307,6 +1314,57 @@ function drawScene() {
     }
   }
 
+  // Playroom Computer Desk monitor & chair detail (bottom-right of Playroom / Bedroom_3)
+  {
+    ctx.save();
+    ctx.fillStyle = rgba(mixRgb([18, 28, 46], [54, 62, 72], dayFac), 0.92);
+    drawRoundedRect(ctx, 5.88, -3.62, 0.82, 0.12, 0.04); ctx.fill(); // Ultrawide monitor
+    ctx.fillStyle = rgba(mixRgb([34, 48, 76], [96, 88, 78], dayFac), 0.88);
+    drawRoundedRect(ctx, 6.02, -3.36, 0.52, 0.16, 0.04); ctx.fill(); // Keyboard
+    ctx.fillStyle = rgba(furnTop, 0.95);
+    ctx.strokeStyle = rgba(furnEdge, 0.62); ctx.lineWidth = 0.04;
+    ctx.beginPath(); ctx.arc(6.28, -2.82, 0.28, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); // Desk chair
+    ctx.restore();
+  }
+
+  // Boys Room Drum Set in the bottom-right corner (x: 2.75, y: 4.30)
+  {
+    const dx = 2.76, dy = 4.30;
+    ctx.save();
+    // Bass drum
+    ctx.fillStyle = rgba(mixRgb([42, 56, 84], [124, 112, 98], dayFac), 0.95);
+    ctx.strokeStyle = rgba(furnEdge, 0.72); ctx.lineWidth = 0.04;
+    drawRoundedRect(ctx, dx - 0.28, dy - 0.18, 0.56, 0.36, 0.14); ctx.fill(); ctx.stroke();
+    // Toms & Snare
+    const drums = [
+      [dx - 0.34, dy + 0.18, 0.17], // Snare
+      [dx - 0.12, dy + 0.14, 0.15], // Rack tom 1
+      [dx + 0.14, dy + 0.14, 0.16], // Rack tom 2
+      [dx + 0.34, dy - 0.10, 0.21], // Floor tom
+    ];
+    for (const [cx, cy, rad] of drums) {
+      ctx.fillStyle = rgba(mixRgb([58, 74, 108], [154, 144, 130], dayFac), 0.96);
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // Brass cymbals (hi-hat, crash, ride)
+    const cymbals = [
+      [dx - 0.46, dy + 0.04, 0.17],
+      [dx - 0.30, dy - 0.26, 0.20],
+      [dx + 0.40, dy + 0.22, 0.23],
+    ];
+    for (const [cx, cy, rad] of cymbals) {
+      ctx.fillStyle = rgba(mixRgb([148, 128, 68], [202, 174, 96], dayFac), 0.88);
+      ctx.strokeStyle = rgba([110, 88, 42], 0.72); ctx.lineWidth = 0.03;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(40,34,24,0.65)";
+      ctx.beginPath(); ctx.arc(cx, cy, 0.035, 0, Math.PI * 2); ctx.fill();
+    }
+    // Drum throne
+    ctx.fillStyle = rgba(mixRgb([26, 36, 56], [76, 68, 60], dayFac), 0.95);
+    ctx.beginPath(); ctx.arc(dx - 0.02, dy + 0.50, 0.18, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
   // Top-Down SUV Icon parked inside the Garage
   {
     const sx = -3.15, sy = -4.15;
@@ -1810,6 +1868,45 @@ function drawScene() {
         bulbIdx++;
       }
     }
+    ctx.restore();
+  }
+
+  // Front Yard Vector Eucalyptus Tree (around [-10.75, 1.35], surrounded by the 4 front yard spots)
+  {
+    const ex = -10.75, ey = 1.35;
+    const frontRoom = state.rooms.find(r => r.id === "Front_Porch");
+    const frontLit = frontRoom ? frontRoom.curBright : 0;
+    ctx.save();
+    // Soft ground shadow
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.24 + 0.10 * dayFac})`;
+    ctx.beginPath(); ctx.arc(ex + 0.16, ey - 0.16, 1.22, 0, Math.PI * 2); ctx.fill();
+
+    // Layered scalloped silver-sage eucalyptus foliage clusters
+    const drawEucLayer = (ox, oy, rad, lobes, rot, colRgb, alpha) => {
+      ctx.fillStyle = rgba(colRgb, alpha);
+      ctx.beginPath();
+      const steps = lobes * 2;
+      for (let i = 0; i <= steps; i++) {
+        const a = rot + (i / steps) * Math.PI * 2;
+        const r = (i % 2 === 0) ? rad : rad * 0.78;
+        const px = ex + ox + Math.cos(a) * r;
+        const py = ey + oy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    const eucDark = mixRgb([22, 42, 46], [72, 102, 86], clamp(dayFac + frontLit * 0.45, 0, 1));
+    const eucMid  = mixRgb([32, 58, 62], [96, 130, 112], clamp(dayFac + frontLit * 0.55, 0, 1));
+    const eucHi   = mixRgb([46, 78, 82], [126, 158, 138], clamp(dayFac + frontLit * 0.60, 0, 1));
+    drawEucLayer( 0.00,  0.00, 1.18, 12, 0.20, eucDark, 0.88);
+    drawEucLayer(-0.26,  0.22, 0.78, 10, 0.55, eucMid,  0.86);
+    drawEucLayer( 0.30, -0.18, 0.72,  9, 1.10, eucMid,  0.84);
+    drawEucLayer(-0.06,  0.08, 0.56,  8, 0.80, eucHi,   0.82);
+
+    // Subtle pale bark trunk center
+    ctx.fillStyle = rgba(mixRgb([58, 54, 52], [142, 134, 122], dayFac), 0.75);
+    ctx.beginPath(); ctx.arc(ex, ey, 0.16, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
