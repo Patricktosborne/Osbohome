@@ -205,6 +205,7 @@ const WINDOWS = [
   { room: "Bathroom_1",      side: "N", x0: -3.70, y0: 7.50, x1: -2.40, y1: 7.50, panes: 2 },
   { room: "Bedroom_2",       side: "N", x0: -0.82, y0: 7.50, x1: 0.68,  y1: 7.50, panes: 3 },
   { room: "Bedroom_2",       side: "E", x0: 3.50,  y0: 4.40, x1: 3.50,  y1: 5.50, panes: 2 },
+  { room: "Bedroom_2",       side: "S", x0: 2.00,  y0: 3.58, x1: 3.15,  y1: 3.58, panes: 2 },
   { room: "Living_Room",     side: "W", x0: -6.15, y0: -0.90, x1: -6.15, y1: 0.45, panes: 3 },
   { room: "Living_Room",     side: "E", x0: 1.50,  y0: -0.40, x1: 1.50,  y1: 2.75, panes: 4 },
   { room: "Dining_Room",     side: "S", x0: 0.65,  y0: -5.80, x1: 2.65,  y1: -5.80, panes: 4 },
@@ -212,6 +213,7 @@ const WINDOWS = [
   { room: "Breakfast_Nook",  side: "S", x0: 3.95,  y0: -7.05, x1: 5.25,  y1: -7.05, panes: 3 },
   { room: "Kitchen",         side: "E", x0: 10.15, y0: -6.10, x1: 10.15, y1: -4.40, panes: 3 },
   { room: "Bedroom_3",       side: "N", x0: 4.10,  y0: -0.36, x1: 6.20,  y1: -0.36, panes: 4 },
+  { room: "Bathroom_2",      side: "N", x0: 8.35,  y0: -0.36, x1: 9.15,  y1: -0.36, panes: 2 },
 ];
 
 const PORTALS = [
@@ -1090,11 +1092,37 @@ function screenToWorld(sx, sy) {
 }
 
 function positionDrivewayClock() {
-  // Anchored via CSS to bottom-left (landscape) and top-left (portrait)
-  if (drivewayHero) {
-    drivewayHero.style.left = "";
-    drivewayHero.style.top = "";
-  }
+  const stack = document.getElementById("topRightStack");
+  if (!stack || !view.vw || !view.vh) return;
+
+  // Compute exact screen bounding box of the open backyard corner (x: 3.50..10.15, y: -0.36..7.50)
+  // Works seamlessly in BOTH landscape (horizontal) and portrait (vertical 90°-rotated) modes!
+  const c0 = worldToScreen(3.50,  7.50);
+  const c1 = worldToScreen(10.15, 7.50);
+  const c2 = worldToScreen(10.15, -0.36);
+  const c3 = worldToScreen(3.50,  -0.36);
+  const boxLeft   = Math.min(c0.x, c1.x, c2.x, c3.x);
+  const boxRight  = Math.max(c0.x, c1.x, c2.x, c3.x);
+  const boxTop    = Math.min(c0.y, c1.y, c2.y, c3.y);
+  const boxW      = Math.max(185, boxRight - boxLeft - 14);
+
+  const rightPad = Math.max(12, Math.round(view.vw - boxRight));
+  // Align the top of the clock digits flush with the top wall of the house
+  const topPx = Math.max(8, Math.round(boxTop - 5));
+
+  stack.style.top = `${topPx}px`;
+  stack.style.right = `${rightPad}px`;
+  stack.style.maxWidth = `${Math.round(boxW)}px`;
+
+  // Dynamically size clock & date/weather line so it fits cleanly inside the backyard pocket without ever overlapping Boys Room
+  const timeEl = document.getElementById("heroClock");
+  const dateEl = document.getElementById("heroDate");
+  const wxEl = document.getElementById("weatherTileBtn");
+  const clockPx = clamp(Math.round(boxW * 0.215), 34, 96);
+  const subPx = clamp(Math.round(boxW * 0.042), 11, 20);
+  if (timeEl) timeEl.style.fontSize = `${clockPx}px`;
+  if (dateEl) dateEl.style.fontSize = `${subPx}px`;
+  if (wxEl) wxEl.style.fontSize = `${subPx}px`;
 }
 
 function zoomToRoom(room) {
@@ -1353,12 +1381,78 @@ function drawScene() {
   drawExteriorDetails(ectx, 1.0);
 
   if (sunVisible && sunStrength > 0.02) {
+    const tSec = performance.now() * 0.001;
     ectx.save();
+    // House footprint shadow
     ectx.fillStyle = `rgba(12, 10, 8, ${0.34 * sunStrength})`;
+    ectx.save();
     ectx.translate(rayX * shadowLen * 0.46, rayY * shadowLen * 0.46);
     ectx.fillRect(-11.9, 3.05, 15.4, 4.45);
     ectx.fillRect(-8.10, -7.05, 11.6, 10.63);
     ectx.fillRect(3.50, -7.05, 6.65, 6.69);
+    ectx.restore();
+
+    // Big soft animated shadow cast by the large Eucalyptus tree in front of the front door
+    {
+      const ex = SCENE_PROPS.eucalyptus.x, ey = SCENE_PROPS.eucalyptus.y;
+      const swayX = Math.sin(tSec * 0.52) * 0.14 + Math.sin(tSec * 0.91 + 1.1) * 0.06;
+      const swayY = Math.cos(tSec * 0.44 + 0.6) * 0.11;
+      const sx = ex + rayX * shadowLen * 0.88 + swayX;
+      const sy = ey + rayY * shadowLen * 0.88 + swayY;
+      const treeShadR = 2.65 + 0.18 * Math.sin(tSec * 0.62);
+      const tsg = ectx.createRadialGradient(sx, sy, 0.25, sx, sy, treeShadR);
+      tsg.addColorStop(0.00, `rgba(10, 9, 8, ${0.42 * sunStrength})`);
+      tsg.addColorStop(0.55, `rgba(10, 9, 8, ${0.24 * sunStrength})`);
+      tsg.addColorStop(1.00, "rgba(10, 9, 8, 0)");
+      ectx.fillStyle = tsg;
+      ectx.beginPath(); ectx.arc(sx, sy, treeShadR, 0, Math.PI * 2); ectx.fill();
+      // Secondary organic branch lobe on the big tree shadow
+      const sx2 = sx + 0.95 * Math.cos(tSec * 0.28 + 0.5), sy2 = sy + 0.85 * Math.sin(tSec * 0.24);
+      const tsg2 = ectx.createRadialGradient(sx2, sy2, 0.15, sx2, sy2, 1.85);
+      tsg2.addColorStop(0.00, `rgba(10, 9, 8, ${0.28 * sunStrength})`);
+      tsg2.addColorStop(1.00, "rgba(10, 9, 8, 0)");
+      ectx.fillStyle = tsg2;
+      ectx.beginPath(); ectx.arc(sx2, sy2, 1.85, 0, Math.PI * 2); ectx.fill();
+    }
+
+    // Constantly moving, subtle animated dappled sunlight through trees on the exterior ground around the house
+    {
+      const dapCount = IS_LITE_DEVICE ? 14 : 26;
+      // Soft drifting tree-canopy shade pockets
+      for (let i = 0; i < dapCount; i++) {
+        const ang = i * 2.39996;
+        const bx = -15.0 + ((i * 4.37) % 28.5);
+        const by = -8.2 + ((i * 3.13) % 17.2);
+        const ox = Math.sin(tSec * (0.34 + (i % 4) * 0.08) + ang) * 0.42;
+        const oy = Math.cos(tSec * (0.28 + (i % 3) * 0.09) + ang * 1.3) * 0.36;
+        const rad = 1.05 + (i % 4) * 0.38;
+        const breathe = 0.72 + 0.28 * Math.sin(tSec * 0.48 + i * 0.9);
+        const sg = ectx.createRadialGradient(bx + ox, by + oy, 0.1, bx + ox, by + oy, rad);
+        sg.addColorStop(0.0, `rgba(10, 10, 9, ${(0.14 * sunStrength * breathe).toFixed(3)})`);
+        sg.addColorStop(1.0, "rgba(10, 10, 9, 0)");
+        ectx.fillStyle = sg;
+        ectx.beginPath(); ectx.arc(bx + ox, by + oy, rad, 0, Math.PI * 2); ectx.fill();
+      }
+      // Subtle shimmering golden-sunlight dapple spots filtering between leaves
+      ectx.save();
+      ectx.globalCompositeOperation = "screen";
+      for (let i = 0; i < dapCount; i++) {
+        const ang = i * 1.91 + 0.7;
+        const bx = -14.2 + ((i * 5.19) % 27.5);
+        const by = -7.6 + ((i * 2.71) % 16.4);
+        const ox = Math.cos(tSec * (0.42 + (i % 5) * 0.07) + ang) * 0.36;
+        const oy = Math.sin(tSec * (0.36 + (i % 4) * 0.08) + ang * 1.2) * 0.32;
+        const rad = 0.65 + (i % 3) * 0.32;
+        const shimmer = 0.58 + 0.42 * Math.sin(tSec * (0.65 + (i % 3) * 0.18) + i * 1.7);
+        const dg = ectx.createRadialGradient(bx + ox, by + oy, 0.05, bx + ox, by + oy, rad);
+        dg.addColorStop(0.0, rgba(sunColor, 0.14 * sunStrength * shimmer));
+        dg.addColorStop(0.55, rgba(sunColor, 0.05 * sunStrength * shimmer));
+        dg.addColorStop(1.0, rgba(sunColor, 0));
+        ectx.fillStyle = dg;
+        ectx.beginPath(); ectx.arc(bx + ox, by + oy, rad, 0, Math.PI * 2); ectx.fill();
+      }
+      ectx.restore();
+    }
     ectx.restore();
   }
 
@@ -2539,20 +2633,71 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Ray-Traced Open-Doorway Light Spill (exact jamb rays from active lights, sharp at door, softening into room!)
+  // Ray-Traced Open-Doorway Light Spill (both artificial lights AND daylight/sunlight bounce bleeding into adjacent rooms like the Hallway!)
   for (const p of PORTALS) {
     const src = state.rooms.find(r => r.id === p.from);
     const dst = state.rooms.find(r => r.id === p.to);
-    if (!src || !dst || src.curBright <= 0.04) continue;
-    const spillGain = dayAtten * (1 - 0.38 * dst.curBright);
-    if (spillGain <= 0.02) continue;
+    if (!src || !dst) continue;
 
-    ctx.save();
-    traceRoomPath(ctx, dst);
-    ctx.clip();
-    ctx.globalCompositeOperation = "lighter";
-    drawRayApertureSpill(p.x0, p.y0, p.x1, p.y1, p.nx, p.ny, src, 2.85, 0.95 * spillGain);
-    ctx.restore();
+    // 1. Artificial light spill from fixtures in src room
+    if (src.curBright > 0.04) {
+      const spillGain = dayAtten * (1 - 0.38 * dst.curBright);
+      if (spillGain > 0.02) {
+        ctx.save();
+        traceRoomPath(ctx, dst);
+        ctx.clip();
+        ctx.globalCompositeOperation = "lighter";
+        drawRayApertureSpill(p.x0, p.y0, p.x1, p.y1, p.nx, p.ny, src, 2.85, 0.95 * spillGain);
+        ctx.restore();
+      }
+    }
+
+    // 2. Daylight & sunlit room bounce bleed through open walkways (e.g. bright Living Room -> Hallway!)
+    const srcSun = roomSunBounce[src.id];
+    const dstSun = roomSunBounce[dst.id];
+    const srcHasWin = WINDOWS.some(w => w.room === src.id);
+    const dstHasWin = WINDOWS.some(w => w.room === dst.id);
+    const srcDayEnergy = (srcSun ? srcSun.weight * sunStrength * 1.15 : 0) + (srcHasWin ? dayFac * 0.42 : 0);
+    const dstDayEnergy = (dstSun ? dstSun.weight * sunStrength : 0) + (dstHasWin ? dayFac * 0.32 : 0);
+    const dayDiff = clamp(srcDayEnergy - dstDayEnergy * 0.55, 0, 1.15);
+    if (dayDiff > 0.06) {
+      const amx = 0.5 * (p.x0 + p.x1), amy = 0.5 * (p.y0 + p.y1);
+      const bleedLen = 2.65;
+      const bleedCol = sunVisible && sunStrength > 0.05 ? mixRgb(floorWarm, sunColor, 0.42) : floorWarm;
+      const apLen = Math.max(0.2, Math.hypot(p.x1 - p.x0, p.y1 - p.y0));
+      const tx = (p.x1 - p.x0) / apLen, ty = (p.y1 - p.y0) / apLen;
+
+      ctx.save();
+      traceRoomPath(ctx, dst);
+      ctx.clip();
+      ctx.globalCompositeOperation = "screen";
+      // Soft progressive daylight fan bleeding through the open walkway into the adjacent room
+      const slices = [
+        { spread: 1.10, len: 1.00, a: 0.11 },
+        { spread: 0.62, len: 0.82, a: 0.14 },
+        { spread: 0.24, len: 0.64, a: 0.16 },
+      ];
+      for (const sl of slices) {
+        const len = bleedLen * sl.len;
+        const fx0 = p.x0 + p.nx * len - tx * sl.spread;
+        const fy0 = p.y0 + p.ny * len - ty * sl.spread;
+        const fx1 = p.x1 + p.nx * len + tx * sl.spread;
+        const fy1 = p.y1 + p.ny * len + ty * sl.spread;
+        const grad = ctx.createLinearGradient(amx, amy, amx + p.nx * len, amy + p.ny * len);
+        grad.addColorStop(0.00, rgba(bleedCol, sl.a * dayDiff));
+        grad.addColorStop(0.55, rgba(bleedCol, sl.a * 0.45 * dayDiff));
+        grad.addColorStop(1.00, rgba(bleedCol, 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(p.x0, p.y0);
+        ctx.lineTo(p.x1, p.y1);
+        ctx.lineTo(fx1, fy1);
+        ctx.lineTo(fx0, fy0);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // 3D Beveled Architectural Cut-Walls & Window Glazing (50% desaturated night blue)
