@@ -250,7 +250,7 @@ const FURNITURE = [
   { room: "Bedroom_2", x: 0.95, y: 5.65, w: 2.25, h: 1.65, r: 0.12, z: 1.05 },
   { room: "Bedroom_2", x: -0.96, y: 4.55, w: 0.52, h: 1.35, r: 0.06, z: 0.76 },
   { room: "Bedroom_2", x: 0.84, y: 3.66, w: 0.64, h: 0.52, r: 0.06, z: 0.52 },
-  { room: "Living_Room", x: -3.90, y: 1.95, w: 2.40, h: 0.86, r: 0.14, z: 0.68 },
+  { room: "Living_Room", x: -3.86, y: 1.38, w: 2.95, h: 0.88, r: 0.14, z: 0.68 },
   { room: "Living_Room", x: -5.25, y: -0.45, w: 0.92, h: 0.92, r: 0.14, z: 0.62 },
   { room: "Living_Room", x: -3.25, y: -1.12, w: 1.75, h: 0.36, r: 0.04, z: 0.85 },
   { room: "Living_Room", x: -0.20, y: 2.75, w: 1.45, h: 0.58, r: 0.06, z: 0.95 },
@@ -298,7 +298,13 @@ function hydrateLayoutProps() {
     if (saved.diningTable) Object.assign(SCENE_PROPS.diningTable, saved.diningTable);
     if (Array.isArray(saved.washerDryer)) saved.washerDryer.forEach((w, i) => { if (SCENE_PROPS.washerDryer[i]) Object.assign(SCENE_PROPS.washerDryer[i], w); });
     if (Array.isArray(saved.boxes)) saved.boxes.forEach((b, i) => { if (SCENE_PROPS.boxes[i]) { SCENE_PROPS.boxes[i][0] = b[0]; SCENE_PROPS.boxes[i][1] = b[1]; } });
-    if (Array.isArray(saved.furniture)) saved.furniture.forEach((f, i) => { if (FURNITURE[i]) { FURNITURE[i].x = f.x; FURNITURE[i].y = f.y; } });
+    if (Array.isArray(saved.furniture)) saved.furniture.forEach((f, i) => {
+      if (!FURNITURE[i]) return;
+      // Ignore legacy sofa position (-3.90, 1.95) so the new wider TV-centered sofa takes effect
+      if (i === 13 && Math.hypot(f.x - (-3.90), f.y - 1.95) < 0.05) return;
+      FURNITURE[i].x = f.x;
+      FURNITURE[i].y = f.y;
+    });
     if (saved.camera && typeof state !== "undefined" && state.camera) {
       // Ignore legacy default (-7.90, -0.95) so the new middle-of-overhang default takes effect
       const isLegacyCam = Math.hypot((saved.camera.x ?? 0) - (-7.90), (saved.camera.y ?? 0) - (-0.95)) < 0.05;
@@ -504,6 +510,8 @@ const state = {
   playing: false,
   christmasOn: true,
   christmasGlow: 1.0,
+  christmasOutdoorOn: true,
+  christmasOutdoorGlow: 1.0,
   camera: {
     x: -7.22,
     y: -2.95,
@@ -1298,38 +1306,41 @@ function drawScene() {
   ctx.filter = "none";
   applyWorldTransform(ctx);
 
-  // Subtle low-contrast exterior architectural hints (Front Walkway, Front Bushes, Backyard Deck & Patio Furniture)
+  // Subtle low-contrast exterior architectural hints (Driveway, Front Walkway w/ planting gap, Lush Randomized Bushes, Backyard Deck & Patio Furniture)
   {
     const extNeutralFill = mixRgb([26, 30, 38], [118, 112, 102], dayFac);
+    const extPavingFill  = mixRgb([34, 39, 49], [142, 134, 122], dayFac);
     const extNeutralEdge = mixRgb([56, 62, 74], [86, 78, 68], dayFac);
-    const extBushCol     = mixRgb([22, 26, 32], [96, 98, 90], dayFac);
+    const extBushCol     = mixRgb([22, 26, 33], [96, 98, 90], dayFac);
+    const extBushHi      = mixRgb([30, 35, 44], [112, 114, 104], dayFac);
 
     ctx.save();
-    // 1. Front Yard Walkway along the north edge of the Driveway leading to the Front Porch
-    ctx.fillStyle = rgba(extNeutralFill, lerp(0.22, 0.30, dayFac));
-    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.16, 0.22, dayFac));
-    ctx.lineWidth = 0.035;
-    drawRoundedRect(ctx, -13.35, -1.36, 5.10, 0.92, 0.08);
-    ctx.fill(); ctx.stroke();
-    // Subtle walkway slab joints
-    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.11, 0.16, dayFac));
-    ctx.lineWidth = 0.025;
-    for (let wx = -12.35; wx <= -9.15; wx += 1.05) {
-      ctx.beginPath(); ctx.moveTo(wx, -1.34); ctx.lineTo(wx, -0.46); ctx.stroke();
-    }
+    // 1. Matching-lightness Driveway & Front Walkway (scooted up with planting gap, extending smoothly off-frame left, no slab lines)
+    ctx.fillStyle = rgba(extPavingFill, lerp(0.32, 0.40, dayFac));
+    ctx.fillRect(-22.0, -7.15, 15.85, 5.75);  // Driveway (y: -7.15 .. -1.40)
+    ctx.fillRect(-22.0, -0.96, 13.75, 0.90);  // Walkway (y: -0.96 .. -0.06 — clean 0.44m gap above driveway!)
+    ctx.fillRect(-8.30, -1.32,  2.15, 2.40);  // Front porch landing pad
 
-    // 2. Subtle Front Bushes hugging the front of the house (Primary Bed west/south + Foyer front)
+    // 2. Generous, randomized front yard bushes (big & small organic clusters filling ~3x more front yard bed space)
     const frontBushes = [
-      [-12.38, 7.05, 0.38], [-12.40, 6.28, 0.42], [-12.36, 5.45, 0.36],
-      [-12.40, 4.62, 0.40], [-12.38, 3.82, 0.38], [-12.22, 3.12, 0.36],
-      [-11.42, 2.66, 0.38], [-10.58, 2.64, 0.40], [ -9.75, 2.68, 0.36], [ -8.92, 2.64, 0.38],
-      [ -8.56, 2.15, 0.32], [ -8.56, 1.52, 0.34],
+      // Deep foundation bed west of Primary Bedroom
+      [-12.60, 7.25, 0.72], [-13.35, 6.70, 0.56], [-12.48, 6.15, 0.84], [-13.45, 5.65, 0.68],
+      [-12.55, 5.05, 0.62], [-13.28, 4.42, 0.88], [-12.45, 3.85, 0.74], [-13.55, 3.45, 0.54],
+      [-12.62, 2.95, 0.82],
+      // Wide landscaped bed south of Primary Bedroom & around the front yard
+      [-11.82, 2.52, 0.78], [-11.05, 2.75, 0.58], [-10.35, 2.42, 0.92], [-9.42, 2.68, 0.66],
+      [-8.78,  2.35, 0.62], [-8.68,  1.62, 0.52], [-8.75,  1.05, 0.42],
+      // Secondary organic mid-yard & walkway-border shrubs (around eucalyptus without crowding it)
+      [-12.95, 2.10, 0.68], [-13.68, 1.42, 0.76], [-12.55, 0.85, 0.52], [-13.30, 0.38, 0.48],
+      [-11.85, 0.28, 0.44], [-10.40, 0.24, 0.46], [-9.45,  0.42, 0.56], [-9.65,  1.45, 0.50],
+      [-12.15, 1.75, 0.42], [-11.20, 3.00, 0.46],
     ];
-    for (const [bx, by, br] of frontBushes) {
+    for (let bi = 0; bi < frontBushes.length; bi++) {
+      const [bx, by, br] = frontBushes[bi];
       ctx.fillStyle = rgba(extBushCol, lerp(0.32, 0.36, dayFac));
       ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = rgba(extNeutralEdge, lerp(0.14, 0.18, dayFac));
-      ctx.beginPath(); ctx.arc(bx - br * 0.12, by + br * 0.12, br * 0.56, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgba(extBushHi, lerp(0.18, 0.22, dayFac));
+      ctx.beginPath(); ctx.arc(bx - br * 0.16, by + br * 0.14, br * 0.58, 0, Math.PI * 2); ctx.fill();
     }
 
     // 3. Subtle Backyard Deck outline + faint plank texture + Patio Table & Chairs
@@ -1763,42 +1774,39 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Boys Room Drum Set in the bottom-right corner
+  // Boys Room Drum Set in the bottom-right corner (clean, minimal neutral silhouette — no distracting gold cymbals)
   {
     const dx = SCENE_PROPS.drumSet.x, dy = SCENE_PROPS.drumSet.y;
+    const drumCol = mixRgb([44, 52, 68], [122, 114, 102], dayFac);
+    const drumHi  = mixRgb([56, 66, 84], [142, 134, 122], dayFac);
     ctx.save();
     ctx.globalAlpha = lerp(0.16, 1.0, getRoomVis("Bedroom_2"));
+    ctx.strokeStyle = rgba(furnEdge, 0.62); ctx.lineWidth = 0.036;
     // Bass drum
-    ctx.fillStyle = rgba(mixRgb([42, 56, 84], [124, 112, 98], dayFac), 0.95);
-    ctx.strokeStyle = rgba(furnEdge, 0.72); ctx.lineWidth = 0.04;
-    drawRoundedRect(ctx, dx - 0.28, dy - 0.18, 0.56, 0.36, 0.14); ctx.fill(); ctx.stroke();
-    // Toms & Snare
+    ctx.fillStyle = rgba(drumCol, 0.94);
+    drawRoundedRect(ctx, dx - 0.26, dy - 0.16, 0.52, 0.32, 0.12); ctx.fill(); ctx.stroke();
+    // Simple neutral toms & snare
     const drums = [
-      [dx - 0.34, dy + 0.18, 0.17], // Snare
-      [dx - 0.12, dy + 0.14, 0.15], // Rack tom 1
-      [dx + 0.14, dy + 0.14, 0.16], // Rack tom 2
-      [dx + 0.34, dy - 0.10, 0.21], // Floor tom
+      [dx - 0.30, dy + 0.16, 0.15],
+      [dx + 0.00, dy + 0.14, 0.14],
+      [dx + 0.30, dy - 0.06, 0.18],
     ];
     for (const [cx, cy, rad] of drums) {
-      ctx.fillStyle = rgba(mixRgb([58, 74, 108], [154, 144, 130], dayFac), 0.96);
+      ctx.fillStyle = rgba(drumHi, 0.94);
       ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    // Brass cymbals (hi-hat, crash, ride)
+    // Subtle neutral cymbals (matching furniture tone, no gold)
     const cymbals = [
-      [dx - 0.46, dy + 0.04, 0.17],
-      [dx - 0.30, dy - 0.26, 0.20],
-      [dx + 0.40, dy + 0.22, 0.23],
+      [dx - 0.42, dy - 0.10, 0.16],
+      [dx + 0.36, dy + 0.20, 0.18],
     ];
     for (const [cx, cy, rad] of cymbals) {
-      ctx.fillStyle = rgba(mixRgb([148, 128, 68], [202, 174, 96], dayFac), 0.88);
-      ctx.strokeStyle = rgba([110, 88, 42], 0.72); ctx.lineWidth = 0.03;
+      ctx.fillStyle = rgba(drumCol, 0.72);
       ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "rgba(40,34,24,0.65)";
-      ctx.beginPath(); ctx.arc(cx, cy, 0.035, 0, Math.PI * 2); ctx.fill();
     }
     // Drum throne
-    ctx.fillStyle = rgba(mixRgb([26, 36, 56], [76, 68, 60], dayFac), 0.95);
-    ctx.beginPath(); ctx.arc(dx - 0.02, dy + 0.50, 0.18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgba(mixRgb([28, 34, 46], [86, 78, 70], dayFac), 0.92);
+    ctx.beginPath(); ctx.arc(dx - 0.02, dy + 0.46, 0.16, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
@@ -2539,8 +2547,9 @@ function drawScene() {
     }
     ctx.restore();
 
-    // 2. Front-of-House Multicolor String Lights (continuous polyline sampled uniformly — zero corner kinks or double bulbs)
-    if (cg > 0.005) {
+    // 2. Front-of-House Multicolor String Lights (independent Outdoor Christmas setting!)
+    const ocg = state.christmasOutdoorGlow;
+    if (ocg > 0.005) {
       const frontPoly = [
         [-11.98,  7.45], // Primary Bedroom NW corner
         [-11.98,  3.05], // Primary Bedroom SW corner
@@ -2571,15 +2580,15 @@ function drawScene() {
         const tw = 0.72 + 0.28 * Math.sin(nowSec * 2.9 + bulbIdx * 0.92);
         const haloR = 0.38;
         const g = ctx.createRadialGradient(bx, by, 0.015, bx, by, haloR);
-        g.addColorStop(0.00, rgba(col, 0.42 * tw * cg * (1 - 0.35 * dayFac)));
-        g.addColorStop(0.45, rgba(col, 0.14 * tw * cg * (1 - 0.35 * dayFac)));
+        g.addColorStop(0.00, rgba(col, 0.42 * tw * ocg * (1 - 0.35 * dayFac)));
+        g.addColorStop(0.45, rgba(col, 0.14 * tw * ocg * (1 - 0.35 * dayFac)));
         g.addColorStop(1.00, rgba(col, 0));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(bx, by, haloR, 0, Math.PI * 2); ctx.fill();
 
-        ctx.fillStyle = rgba(col, 0.86 * cg);
+        ctx.fillStyle = rgba(col, 0.86 * ocg);
         ctx.beginPath(); ctx.arc(bx, by, 0.056, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = rgba(mixRgb(col, [255, 244, 224], 0.25), 0.68 * tw * cg);
+        ctx.fillStyle = rgba(mixRgb(col, [255, 244, 224], 0.25), 0.68 * tw * ocg);
         ctx.beginPath(); ctx.arc(bx, by, 0.022, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
@@ -2929,6 +2938,7 @@ function animate(nowMs) {
 
   const k = Math.min(1, dt * 9.0);
   state.christmasGlow = lerp(state.christmasGlow, state.christmasOn ? 1 : 0, k);
+  state.christmasOutdoorGlow = lerp(state.christmasOutdoorGlow, state.christmasOutdoorOn ? 1 : 0, k);
   state.camera.spotlightGlow = lerp(state.camera.spotlightGlow, state.camera.spotlightOn ? 1 : 0, k);
   state.camera.carAlpha = lerp(state.camera.carAlpha, state.camera.vehicleDetected ? 1 : 0, k);
   lightTapPulse.alpha = Math.max(0, lightTapPulse.alpha - dt * 3.4);
@@ -4078,16 +4088,78 @@ try {
   }
 } catch {}
 
-function syncChristmasUI() {
-  if (christmasBtn) christmasBtn.classList.toggle("holiday-active", state.christmasOn);
-  if (christmasLabel) christmasLabel.textContent = state.christmasOn ? "Xmas" : "Off";
+const christmasDropdown = document.getElementById("christmasDropdown");
+const xmasTreeToggle = document.getElementById("xmasTreeToggle");
+const xmasFairyToggle = document.getElementById("xmasFairyToggle");
+const xmasOutdoorToggle = document.getElementById("xmasOutdoorToggle");
+
+function getFairyLightsOn() {
+  for (const r of state.rooms) {
+    for (const f of r.fixtures) {
+      if (f.kind === "fairy" && f.on) return true;
+    }
+  }
+  return false;
 }
 
-if (christmasBtn) {
-  christmasBtn.addEventListener("click", () => {
-    state.christmasOn = !state.christmasOn;
+function setAllFairyLights(on) {
+  for (const r of state.rooms) {
+    let changed = false;
+    for (const f of r.fixtures) {
+      if (f.kind === "fairy") {
+        f.on = on;
+        if (on && f.brightness < 0.05) f.brightness = f.lastBrightness || 0.85;
+        if (window.osbohomeHA) window.osbohomeHA.pushFixture(r, f, true);
+        changed = true;
+      }
+    }
+    if (changed) syncRoomFromFixtures(r);
+  }
+  syncUI();
+}
+
+function syncChristmasUI() {
+  const fairyOn = getFairyLightsOn();
+  const anyHolidayOn = state.christmasOn || state.christmasOutdoorOn || fairyOn;
+  if (christmasBtn) christmasBtn.classList.toggle("holiday-active", anyHolidayOn);
+  if (christmasLabel) christmasLabel.textContent = anyHolidayOn ? "Xmas" : "Off";
+  if (xmasTreeToggle) xmasTreeToggle.checked = !!state.christmasOn;
+  if (xmasFairyToggle) xmasFairyToggle.checked = fairyOn;
+  if (xmasOutdoorToggle) xmasOutdoorToggle.checked = !!state.christmasOutdoorOn;
+}
+
+if (christmasBtn && christmasDropdown) {
+  christmasBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    syncChristmasUI();
+    const isOpen = christmasDropdown.classList.toggle("open");
+    christmasDropdown.setAttribute("aria-hidden", String(!isOpen));
+  });
+  christmasDropdown.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => {
+    if (christmasDropdown.classList.contains("open")) {
+      christmasDropdown.classList.remove("open");
+      christmasDropdown.setAttribute("aria-hidden", "true");
+    }
+  });
+}
+if (xmasTreeToggle) {
+  xmasTreeToggle.addEventListener("change", () => {
+    state.christmasOn = xmasTreeToggle.checked;
     syncChristmasUI();
     if (window.osbohomeHA) window.osbohomeHA.pushChristmas();
+  });
+}
+if (xmasFairyToggle) {
+  xmasFairyToggle.addEventListener("change", () => {
+    setAllFairyLights(xmasFairyToggle.checked);
+    syncChristmasUI();
+  });
+}
+if (xmasOutdoorToggle) {
+  xmasOutdoorToggle.addEventListener("change", () => {
+    state.christmasOutdoorOn = xmasOutdoorToggle.checked;
+    syncChristmasUI();
   });
 }
 

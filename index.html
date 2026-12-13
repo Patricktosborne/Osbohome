@@ -48,7 +48,7 @@
 
     <div class="dock-tr-wrap">
       <div class="floating-dock dock-tr">
-        <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Toggle Christmas Lights" title="Christmas Lights">
+        <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Christmas Lights Menu" title="Christmas Tree, Fairy &amp; Outdoor Lights">
           <span class="tile-icon">🎄</span>
           <span class="tile-label" id="christmasLabel">Xmas</span>
         </button>
@@ -64,6 +64,31 @@
           <span class="tile-icon">⚙</span>
           <span class="tile-label">Home</span>
         </button>
+      </div>
+
+      <!-- Christmas Lights Dropdown (Tree, Fairy Lights, Outdoor Christmas Lights) -->
+      <div class="xmas-dropdown" id="christmasDropdown" aria-hidden="true">
+        <label class="xmas-drop-row">
+          <span class="xmas-drop-label">🎄 Christmas Tree</span>
+          <span class="switch">
+            <input type="checkbox" id="xmasTreeToggle" checked />
+            <span class="switch-slider"></span>
+          </span>
+        </label>
+        <label class="xmas-drop-row">
+          <span class="xmas-drop-label">✨ Fairy Lights</span>
+          <span class="switch">
+            <input type="checkbox" id="xmasFairyToggle" />
+            <span class="switch-slider"></span>
+          </span>
+        </label>
+        <label class="xmas-drop-row">
+          <span class="xmas-drop-label">💡 Outdoor Christmas</span>
+          <span class="switch">
+            <input type="checkbox" id="xmasOutdoorToggle" checked />
+            <span class="switch-slider"></span>
+          </span>
+        </label>
       </div>
 
       <div class="preset-dock" id="presetDock" aria-label="Saved lighting presets">
