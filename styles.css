@@ -1218,11 +1218,82 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 /* ==========================================================================
-   Reolink Front Yard Camera Live Feed Sheet
+   Reolink Front Yard Camera — 2-Stage Movable Live Feed Window
+   Stage 1 (.cam-mini): Small PiP feed right over camera, no buttons
+   Stage 2 (.cam-expanded): Centered ~60% viewport modal with controls
    ========================================================================== */
 .camera-sheet {
-  width: min(470px, calc(100vw - 24px));
-  max-height: min(76dvh, 560px);
+  left: 0;
+  top: 0;
+  right: auto !important;
+  bottom: auto !important;
+  width: min(62vw, 940px);
+  max-height: 86dvh;
+  transform: scale(0.92) !important;
+  transform-origin: center center;
+  touch-action: none;
+  transition: opacity 0.24s ease,
+              left 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              top 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              padding 0.28s ease,
+              border-radius 0.28s ease,
+              transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.camera-sheet.open {
+  transform: scale(1) !important;
+}
+
+.camera-sheet.cam-dragging {
+  transition: none !important;
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.camera-sheet.cam-mini {
+  padding: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #070b12;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+  cursor: pointer;
+}
+
+.camera-sheet.cam-mini .sheet-header,
+.camera-sheet.cam-mini .cam-controls-row,
+.camera-sheet.cam-mini .cam-vision-row,
+.camera-sheet.cam-mini .cam-stream-note,
+.camera-sheet.cam-mini .reolink-osd-bl,
+.camera-sheet.cam-mini .reolink-osd-tr,
+.camera-sheet.cam-mini .osd-meta {
+  display: none !important;
+}
+
+.camera-sheet.cam-mini .reolink-stage {
+  margin: 0;
+  border: none;
+  border-radius: 16px;
+}
+
+.camera-sheet.cam-expanded {
+  width: min(62vw, 940px);
+  max-height: 86dvh;
+}
+
+.camera-sheet.cam-expanded .sheet-header {
+  cursor: grab;
+}
+
+.camera-sheet.cam-expanded .reolink-stage {
+  cursor: grab;
+}
+
+@media (max-width: 760px) {
+  .camera-sheet.cam-expanded {
+    width: min(92vw, 640px);
+  }
 }
 
 .cam-live-dot {

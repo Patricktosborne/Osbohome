@@ -173,17 +173,17 @@ const DEFAULT_ROOM_DEFS = [
         kind: "string_lights",
         onOffOnly: true,
         strands: [
-          [3.60, -0.10, 4.20,  3.28, 8, -0.06, -0.06],
-          [4.20,  3.28, 4.82,  0.02, 8,  0.06, -0.06],
-          [4.82,  0.02, 5.44,  3.28, 8, -0.06, -0.06],
-          [5.44,  3.28, 6.06,  0.02, 8,  0.06, -0.06],
-          [6.06,  0.02, 6.68,  3.28, 8, -0.06, -0.06],
-          [6.68,  3.28, 7.28, -0.05, 8,  0.06, -0.06],
+          [3.60, -0.10,  4.68,  3.28, 9, -0.06, -0.08],
+          [4.68,  3.28,  5.76,  0.02, 9,  0.06, -0.08],
+          [5.76,  0.02,  6.84,  3.28, 9, -0.06, -0.08],
+          [6.84,  3.28,  7.92,  0.02, 9,  0.06, -0.08],
+          [7.92,  0.02,  9.00,  3.28, 9, -0.06, -0.08],
+          [9.00,  3.28, 10.05, -0.10, 9,  0.06, -0.08],
         ],
         pts: [
-          [4.25, 1.70, 3.6],
-          [5.44, 1.65, 3.8],
-          [6.62, 1.70, 3.6],
+          [4.68, 1.70, 3.8],
+          [6.84, 1.65, 4.0],
+          [8.95, 1.70, 3.8],
         ],
         hex: "#ffc678",
         brightness: 0.92,
@@ -516,6 +516,7 @@ const state = {
     x: -7.22,
     y: -2.95,
     angleRad: 180 * Math.PI / 180,
+    stage: "mini", // mini | expanded
     spotlightOn: false,
     spotlightGlow: 0,
     vehicleDetected: true,
@@ -3470,10 +3471,15 @@ canvas.addEventListener("click", (e) => {
     return;
   }
 
-  // Tapping the Front Yard Reolink camera icon on the floorplan opens its live feed!
+  // Tapping the Front Yard Reolink camera icon on the floorplan opens its 2-stage live feed (mini first!)
   if (Math.hypot(wx - state.camera.x, wy - state.camera.y) <= 1.05) {
-    syncCameraUI();
-    setOpenSheet(state.openSheet === "camera" ? null : "camera");
+    if (state.openSheet === "camera") {
+      setOpenSheet(null);
+    } else {
+      state.camera.stage = "mini";
+      syncCameraUI();
+      setOpenSheet("camera");
+    }
     return;
   }
 
@@ -3638,13 +3644,20 @@ function setOpenSheet(which) {
   audioSheet.classList.toggle("open", which === "audio");
   if (homeSettingsSheet) homeSettingsSheet.classList.toggle("open", which === "settings");
   if (sensorsSheet) sensorsSheet.classList.toggle("open", which === "sensors");
-  if (cameraSheet) cameraSheet.classList.toggle("open", which === "camera");
+  if (cameraSheet) {
+    const isCam = which === "camera";
+    cameraSheet.classList.toggle("open", isCam);
+    if (isCam) {
+      applyCameraStage(state.camera.stage || "mini", true);
+    }
+  }
   if (window.osbohomeHA) {
     if (which === "camera") window.osbohomeHA.updateLiveCameraImg(true);
     else window.osbohomeHA.stopCameraPoll();
   }
   if (haSheet) haSheet.classList.toggle("open", which === "ha");
-  popoverScrim.classList.toggle("open", which !== null);
+  const showScrim = which !== null && !(which === "camera" && state.camera.stage === "mini");
+  popoverScrim.classList.toggle("open", showScrim);
   popoverScrim.classList.toggle("room-focus", which === "room");
 
   weatherTileBtn.classList.toggle("active", which === "climate" || which === "weather");
@@ -4684,6 +4697,109 @@ if (camAiBadge) {
   camAiBadge.addEventListener("click", () => {
     state.camera.vehicleDetected = !state.camera.vehicleDetected;
     syncCameraUI();
+  });
+}
+
+const camShrinkBtn = document.getElementById("camShrinkBtn");
+const reolinkStageEl = document.getElementById("reolinkStage");
+
+function applyCameraStage(stageName, resetPos = false) {
+  if (!cameraSheet) return;
+  state.camera.stage = stageName;
+  const isMini = stageName === "mini";
+  cameraSheet.classList.toggle("cam-mini", isMini);
+  cameraSheet.classList.toggle("cam-expanded", !isMini);
+
+  if (state.openSheet === "camera") {
+    popoverScrim.classList.toggle("open", !isMini);
+  }
+
+  if (resetPos) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (isMini) {
+      // Roughly Dining Room width on screen (3.55m), centered right over the Reolink camera icon
+      const w = clamp(Math.round(3.55 * view.scale), 200, 340);
+      const h = Math.round(w * 9 / 16);
+      const camPt = worldToScreen(state.camera.x, state.camera.y);
+      const left = clamp(Math.round(camPt.x - w * 0.5), 12, Math.max(12, vw - w - 12));
+      const top = clamp(Math.round(camPt.y - h * 0.5), 12, Math.max(12, vh - h - 12));
+      cameraSheet.style.width = `${w}px`;
+      cameraSheet.style.left = `${left}px`;
+      cameraSheet.style.top = `${top}px`;
+    } else {
+      // Expanded Stage 2: centered right in the middle of the screen filling ~60%
+      const w = vw <= 760 ? Math.min(Math.round(vw * 0.92), 640) : Math.min(Math.round(vw * 0.62), 940);
+      cameraSheet.style.width = `${w}px`;
+      // Measure natural height after width is applied so vertical centering is exact
+      requestAnimationFrame(() => {
+        const rect = cameraSheet.getBoundingClientRect();
+        const h = rect.height || Math.round(w * 9 / 16 + 150);
+        const left = clamp(Math.round((vw - w) * 0.5), 12, Math.max(12, vw - w - 12));
+        const top = clamp(Math.round((vh - h) * 0.5), 12, Math.max(12, vh - h - 12));
+        cameraSheet.style.left = `${left}px`;
+        cameraSheet.style.top = `${top}px`;
+      });
+    }
+  }
+}
+
+// Make the Reolink camera window smoothly draggable in both Mini & Expanded stages;
+// tapping the Mini feed (without dragging) expands it to the center ~60% stage!
+if (cameraSheet) {
+  let camDrag = null;
+  cameraSheet.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button, input, select, label")) return;
+    const isMini = state.camera.stage === "mini";
+    const onHandle = isMini || e.target.closest(".sheet-header") || e.target.closest("#reolinkStage");
+    if (!onHandle) return;
+    const rect = cameraSheet.getBoundingClientRect();
+    camDrag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top,
+      moved: false,
+    };
+    try { cameraSheet.setPointerCapture(e.pointerId); } catch {}
+  });
+
+  cameraSheet.addEventListener("pointermove", (e) => {
+    if (!camDrag || e.pointerId !== camDrag.pointerId) return;
+    const dx = e.clientX - camDrag.startX;
+    const dy = e.clientY - camDrag.startY;
+    if (!camDrag.moved && Math.hypot(dx, dy) > 6) {
+      camDrag.moved = true;
+      cameraSheet.classList.add("cam-dragging");
+    }
+    if (camDrag.moved) {
+      const rect = cameraSheet.getBoundingClientRect();
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const nx = clamp(camDrag.origLeft + dx, 8, Math.max(8, vw - rect.width - 8));
+      const ny = clamp(camDrag.origTop + dy, 8, Math.max(8, vh - rect.height - 8));
+      cameraSheet.style.left = `${Math.round(nx)}px`;
+      cameraSheet.style.top = `${Math.round(ny)}px`;
+    }
+  });
+
+  const endCamDrag = (e) => {
+    if (!camDrag || e.pointerId !== camDrag.pointerId) return;
+    const wasMoved = camDrag.moved;
+    camDrag = null;
+    cameraSheet.classList.remove("cam-dragging");
+    try { cameraSheet.releasePointerCapture(e.pointerId); } catch {}
+    // Click (not drag) on Mini feed -> smoothly grow into centered ~60% Stage 2!
+    if (!wasMoved && state.camera.stage === "mini") {
+      applyCameraStage("expanded", true);
+    }
+  };
+  cameraSheet.addEventListener("pointerup", endCamDrag);
+  cameraSheet.addEventListener("pointercancel", endCamDrag);
+}
+
+if (camShrinkBtn) {
+  camShrinkBtn.addEventListener("click", () => {
+    applyCameraStage("mini", true);
   });
 }
 
