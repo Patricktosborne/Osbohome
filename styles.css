@@ -1365,3 +1365,94 @@ html[data-orientation="portrait"] .dock-bottom .squircle-tile.compact {
 .reolink-live-img.active {
   display: block;
 }
+
+/* ==========================================================================
+   Interactive Admin Mode Floating Bar
+   ========================================================================== */
+.admin-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translate(-50%, 24px) scale(0.96);
+  width: min(520px, calc(100vw - 24px));
+  padding: 12px 14px 11px;
+  border-radius: 22px;
+  border: 1px solid rgba(224, 145, 76, 0.45);
+  background: var(--surface);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: var(--shadow), 0 0 24px rgba(224, 145, 76, 0.16);
+  z-index: 42;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-bar.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.admin-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.admin-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.admin-name-input {
+  max-width: 210px;
+}
+
+.admin-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.admin-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.admin-slider-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.admin-hint {
+  font-size: 0.67rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+body.admin-active #homeAutoDock {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
+}

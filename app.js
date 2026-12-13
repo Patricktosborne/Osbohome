@@ -276,6 +276,19 @@ function getStudioCityDateLabel() {
   }
 }
 
+function defaultLightZ(f) {
+  if (typeof f.z === "number") return f.z;
+  const nm = (f.name || "").toLowerCase();
+  if (f.kind === "tv") return 1.15;
+  if (f.kind === "fairy" || f.kind === "colorful_strings") return 1.35;
+  if (f.kind === "string_lights") return 2.55;
+  if (nm.includes("lightstrip")) return 0.35;
+  if (nm.includes("spot") || nm.includes("fence") || nm.includes("garden")) return 0.55;
+  if (nm.includes("globe") || nm.includes("chest") || nm.includes("dresser") || nm.includes("nightstand") || nm.includes("piano")) return 1.15;
+  if (nm.includes("tall") || nm.includes("chair") || nm.includes("tripod")) return 1.65;
+  return 2.50;
+}
+
 // Hydrate rooms from saved localStorage config if present
 function hydrateRooms(defs) {
   let saved = null;
@@ -311,6 +324,7 @@ function hydrateRooms(defs) {
         name: f.name || "Light",
         kind: f.kind || "light",
         haEntity: f.haEntity || "",
+        z: defaultLightZ(f),
         strand: f.strand || null,
         strands: f.strands || null,
         onOffOnly: !!f.onOffOnly,
@@ -349,6 +363,9 @@ const state = {
   openSheet: null,
   editMode: false,
   placingLight: false,
+  adminMode: false,
+  adminAdding: false,
+  adminSel: null, // { roomId, fixIdx, ptIdx }
   playing: false,
   christmasOn: true,
   christmasGlow: 1.0,
@@ -534,6 +551,20 @@ const sprinklerTileBtn = document.getElementById("sprinklerTileBtn");
 const sprinklerTileLabel = document.getElementById("sprinklerTileLabel");
 const audioTileBtn = document.getElementById("audioTileBtn");
 const audioTileLabel = document.getElementById("audioTileLabel");
+
+const adminModeBtn = document.getElementById("adminModeBtn");
+const adminModeLabel = document.getElementById("adminModeLabel");
+const adminBar = document.getElementById("adminBar");
+const adminLightName = document.getElementById("adminLightName");
+const adminHeightSlider = document.getElementById("adminHeightSlider");
+const adminHeightVal = document.getElementById("adminHeightVal");
+const adminRadiusSlider = document.getElementById("adminRadiusSlider");
+const adminRadiusVal = document.getElementById("adminRadiusVal");
+const adminAddBtn = document.getElementById("adminAddBtn");
+const adminToggleOnBtn = document.getElementById("adminToggleOnBtn");
+const adminDeleteBtn = document.getElementById("adminDeleteBtn");
+const adminDoneBtn = document.getElementById("adminDoneBtn");
+const adminHint = document.getElementById("adminHint");
 
 const editModeBtn = document.getElementById("editModeBtn");
 const editToolbar = document.getElementById("editToolbar");
@@ -1253,33 +1284,141 @@ function drawScene() {
     }
   }
 
-  // Soft directional furniture shadows + clay furniture (bluer night, warmer day)
+  // Ray-Traced Contact-Hardening Height-Based Furniture Shadows + Clay Furniture
+  // Sharp dark contact shadows near furniture/light, progressively wider & softer penumbra further away!
   const furnFill = mixRgb([30, 44, 72], [116, 104, 88], dayFac);
   const furnTop  = mixRgb([40, 58, 92], [134, 120, 102], dayFac);
   const furnEdge = mixRgb([12, 18, 32], [68, 58, 46], dayFac);
 
+  // Project a furniture rectangle away from a 3D light (lx, ly, lz) into 5 progressive penumbra slices
+  const drawRayShadowFromPoint = (f, lx, ly, lz, weight) => {
+    const fz = f.z || 0.65;
+    const fcx = f.x + f.w * 0.5, fcy = f.y + f.h * 0.5;
+    const dist = Math.hypot(fcx - lx, fcy - ly);
+    // Physical shadow projection factor: taller furniture & lower light -> longer shadow!
+    const heightDenom = Math.max(0.24, lz - fz);
+    const projRatio = clamp(fz / heightDenom, 0.10, 1.95);
+    const maxExt = clamp(projRatio * Math.max(0.55, dist * 0.82), 0.14, 2.75);
+    // Softness grows with distance from light & shadow length
+    const softBase = clamp(0.03 + dist * 0.045 + maxExt * 0.055, 0.04, 0.34);
+
+    const corners = [
+      [f.x, f.y], [f.x + f.w, f.y],
+      [f.x + f.w, f.y + f.h], [f.x, f.y + f.h],
+    ];
+    // Compute projected far corners along rays from (lx, ly)
+    const farPts = corners.map(([cx, cy]) => {
+      const vx = cx - lx, vy = cy - ly;
+      const d = Math.max(0.18, Math.hypot(vx, vy));
+      const ext = Math.min(maxExt, d * projRatio);
+      return [cx + (vx / d) * ext, cy + (vy / d) * ext];
+    });
+
+    // Build convex hull of (corners + scaled farPts) for each penumbra slice
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const hull = (pts) => {
+      const s = pts.slice().sort((a, b) => a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]);
+      const lo = [], hi = [];
+      for (const p of s) {
+        while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop();
+        lo.push(p);
+      }
+      for (let i = s.length - 1; i >= 0; i--) {
+        const p = s[i];
+        while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop();
+        hi.push(p);
+      }
+      lo.pop(); hi.pop();
+      return lo.concat(hi);
+    };
+
+    // 5 progressive slices: far feathery penumbra -> sharp dark contact umbra
+    const slices = [
+      { t: 1.08, pad: softBase * 1.15, a: 0.055 * weight },
+      { t: 0.86, pad: softBase * 0.78, a: 0.080 * weight },
+      { t: 0.62, pad: softBase * 0.44, a: 0.115 * weight },
+      { t: 0.36, pad: softBase * 0.16, a: 0.165 * weight },
+      { t: 0.16, pad: 0.015,           a: 0.240 * weight },
+    ];
+    for (const sl of slices) {
+      const polyPts = [];
+      for (let i = 0; i < 4; i++) {
+        const [cx, cy] = corners[i];
+        const px = lerp(cx, farPts[i][0], sl.t);
+        const py = lerp(cy, farPts[i][1], sl.t);
+        // Push outward slightly for soft penumbra spread
+        const ox = (px - fcx), oy = (py - fcy);
+        const od = Math.max(0.01, Math.hypot(ox, oy));
+        polyPts.push([cx, cy], [px + (ox / od) * sl.pad, py + (oy / od) * sl.pad]);
+      }
+      const h = hull(polyPts);
+      if (h.length < 3) continue;
+      ctx.fillStyle = `rgba(2, 4, 10, ${sl.a})`;
+      ctx.beginPath();
+      ctx.moveTo(h[0][0], h[0][1]);
+      for (let i = 1; i < h.length; i++) ctx.lineTo(h[i][0], h[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+  };
+
   for (const f of FURNITURE) {
     const rm = state.rooms.find(r => r.id === f.room);
     const fcx = f.x + f.w * 0.5, fcy = f.y + f.h * 0.5;
-    let shx = rayX * 0.22 * f.z, shy = rayY * 0.22 * f.z;
-    if (rm && rm.curBright > 0.15 && rm.fixtures.length > 0 && rm.fixtures[0].pts.length > 0) {
-      const [lx, ly] = rm.fixtures[0].pts[0];
-      const vx = fcx - lx, vy = fcy - ly;
-      const dist = Math.max(0.4, Math.hypot(vx, vy));
-      shx = (vx / dist) * 0.22 * f.z; shy = (vy / dist) * 0.22 * f.z;
-    }
 
     ctx.save();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.18 + 0.16 * (rm ? rm.curBright : 0)})`;
-    drawRoundedRect(ctx, f.x + shx * 1.15 - 0.06, f.y + shy * 1.15 - 0.06, f.w + 0.12, f.h + 0.12, f.r + 0.06);
-    ctx.fill();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.28 + 0.16 * (rm ? rm.curBright : 0)})`;
-    drawRoundedRect(ctx, f.x + shx * 0.55 - 0.02, f.y + shy * 0.55 - 0.02, f.w + 0.04, f.h + 0.04, f.r + 0.02);
-    ctx.fill();
+    if (rm) {
+      traceRoomPath(ctx, rm);
+      ctx.clip();
+    }
 
-    const fg = ctx.createLinearGradient(f.x, f.y, f.x + f.w, f.y + f.h);
-    fg.addColorStop(0, rgba(furnFill, 1)); fg.addColorStop(1, rgba(furnTop, 1));
-    ctx.fillStyle = fg; ctx.strokeStyle = rgba(furnEdge, 0.58); ctx.lineWidth = 0.04;
+    // Gather strongest active lights in this room (up to 3) for multi-light ray-traced shadows
+    const activeLights = [];
+    if (rm) {
+      for (const fx of rm.fixtures) {
+        if (fx.curBright <= 0.03 || !fx.pts || !fx.pts.length) continue;
+        const lz = typeof fx.z === "number" ? fx.z : 2.4;
+        for (const [lx, ly, rad] of fx.pts) {
+          const d = Math.hypot(fcx - lx, fcy - ly);
+          const influence = fx.curBright * clamp(1 - d / Math.max(1.5, (rad || 3.0) * 1.45), 0.12, 1.0);
+          activeLights.push({ lx, ly, lz, influence });
+        }
+      }
+      activeLights.sort((a, b) => b.influence - a.influence);
+    }
+
+    if (activeLights.length > 0) {
+      const topLights = activeLights.slice(0, 3);
+      const norm = 1 / Math.pow(topLights.length, 0.45);
+      for (const L of topLights) {
+        drawRayShadowFromPoint(f, L.lx, L.ly, L.lz, L.influence * norm);
+      }
+    } else if (sunVisible && sunStrength > 0.08) {
+      // Directional sunlight shadow based on solar elevation
+      const sunDist = 14.0;
+      const sunZ = Math.max(1.2, Math.tan(Math.max(8, elVis) * Math.PI / 180) * sunDist);
+      drawRayShadowFromPoint(f, fcx - rayX * sunDist, fcy - rayY * sunDist, sunZ, 0.72 * sunStrength);
+    } else {
+      // Subtle ambient contact occlusion when room is dark
+      ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+      drawRoundedRect(ctx, f.x - 0.04, f.y - 0.04, f.w + 0.08, f.h + 0.08, f.r + 0.04);
+      ctx.fill();
+    }
+
+    // Directional top shading on the furniture piece facing the dominant light
+    let gx0 = f.x, gy0 = f.y, gx1 = f.x + f.w, gy1 = f.y + f.h;
+    if (activeLights.length > 0) {
+      const L0 = activeLights[0];
+      const vx = fcx - L0.lx, vy = fcy - L0.ly;
+      const vd = Math.max(0.1, Math.hypot(vx, vy));
+      const nx = vx / vd, ny = vy / vd;
+      gx0 = fcx - nx * f.w * 0.55; gy0 = fcy - ny * f.h * 0.55;
+      gx1 = fcx + nx * f.w * 0.55; gy1 = fcy + ny * f.h * 0.55;
+    }
+    const fg = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+    fg.addColorStop(0, rgba(furnTop, 1));
+    fg.addColorStop(1, rgba(furnFill, 1));
+    ctx.fillStyle = fg; ctx.strokeStyle = rgba(furnEdge, 0.62); ctx.lineWidth = 0.04;
     drawRoundedRect(ctx, f.x, f.y, f.w, f.h, f.r);
     ctx.fill(); ctx.stroke();
     ctx.restore();
@@ -2112,6 +2251,52 @@ function drawScene() {
     ctx.restore();
   }
 
+  // Full-Floorplan Interactive Admin Mode: draggable pins + height badges for EVERY light!
+  if (state.adminMode) {
+    for (const r of state.rooms) {
+      for (let fi = 0; fi < r.fixtures.length; fi++) {
+        const f = r.fixtures[fi];
+        if (!f.pts || !f.pts.length) continue;
+        const fz = typeof f.z === "number" ? f.z : 2.4;
+        for (let pi = 0; pi < f.pts.length; pi++) {
+          const [lx, ly] = f.pts[pi];
+          const isSel = state.adminSel && state.adminSel.roomId === r.id && state.adminSel.fixIdx === fi && state.adminSel.ptIdx === pi;
+          const isDragging = dragState.active && dragState.roomId === r.id && dragState.fixIdx === fi && dragState.ptIdx === pi;
+          ctx.save();
+          // Outer halo / ring
+          ctx.fillStyle = isDragging ? "rgba(255, 255, 255, 0.36)" : (isSel ? "rgba(224, 145, 76, 0.34)" : "rgba(12, 18, 30, 0.68)");
+          ctx.beginPath(); ctx.arc(lx, ly, isDragging ? 0.34 : (isSel ? 0.29 : 0.20), 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = isSel ? "#ffb36b" : "rgba(255, 255, 255, 0.68)";
+          ctx.lineWidth = isSel ? 0.055 : 0.032;
+          ctx.stroke();
+
+          // Inner colored bulb dot
+          ctx.fillStyle = f.on ? (f.hex || r.hex || "#ffd8a8") : "#8a96ae";
+          ctx.beginPath(); ctx.arc(lx, ly, isSel ? 0.115 : 0.088, 0, Math.PI * 2); ctx.fill();
+
+          // Height label pill right above selected pin (drawn upright in world coords!)
+          if (isSel) {
+            ctx.save();
+            ctx.translate(lx, ly + 0.44);
+            ctx.scale(1, -1);
+            ctx.font = "700 0.24px 'Plus Jakarta Sans', sans-serif";
+            const lbl = `${fz.toFixed(1)}m`;
+            const tw = ctx.measureText(lbl).width + 0.22;
+            ctx.fillStyle = "rgba(14, 18, 28, 0.88)";
+            drawRoundedRect(ctx, -tw * 0.5, -0.17, tw, 0.32, 0.10);
+            ctx.fill();
+            ctx.fillStyle = "#ffcb8c";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(lbl, 0, 0);
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+      }
+    }
+  }
+
   // Single-tap brief flash rings (non-focused rooms)
   for (const r of state.rooms) {
     if (r.tapFlash <= 0.01) continue;
@@ -2344,6 +2529,8 @@ function addFixtureToRoom(room, wx, wy) {
     id: `custom_${Date.now().toString(36)}`,
     name: `Light ${n}`,
     kind: "light",
+    haEntity: "",
+    z: 2.45,
     wallSwitchOnly: false,
     pts: [[Number(cx.toFixed(2)), Number(cy.toFixed(2)), 2.8]],
     hex: fHex,
@@ -2357,11 +2544,125 @@ function addFixtureToRoom(room, wx, wy) {
   state.placingLight = false;
   updateEditPrompt();
   syncUI();
+  return room.fixtures.length - 1;
 }
 
-// Drag-to-move existing lights in Edit Mode (supports touch & mouse!)
-const dragState = { active: false, fixIdx: -1, ptIdx: -1, moved: false };
+// Drag-to-move existing lights in Edit Mode & Full-Floorplan Admin Mode (supports touch & mouse!)
+const dragState = { active: false, roomId: null, fixIdx: -1, ptIdx: -1, moved: false };
 let suppressNextClick = false;
+
+function getAdminSelected() {
+  if (!state.adminSel) return null;
+  const rm = state.rooms.find(r => r.id === state.adminSel.roomId);
+  if (!rm) return null;
+  const fx = rm.fixtures[state.adminSel.fixIdx];
+  if (!fx || !fx.pts || !fx.pts[state.adminSel.ptIdx]) return null;
+  return { room: rm, fx, fixIdx: state.adminSel.fixIdx, ptIdx: state.adminSel.ptIdx };
+}
+
+function syncAdminBar() {
+  if (!adminBar) return;
+  const sel = getAdminSelected();
+  if (adminAddBtn) adminAddBtn.classList.toggle("active", state.adminAdding);
+  if (sel) {
+    const zVal = typeof sel.fx.z === "number" ? sel.fx.z : 2.4;
+    const radVal = sel.fx.pts[sel.ptIdx][2] || 3.0;
+    if (adminLightName) { adminLightName.disabled = false; adminLightName.value = sel.fx.name; }
+    if (adminHeightSlider) { adminHeightSlider.disabled = false; adminHeightSlider.value = zVal.toFixed(2); }
+    if (adminHeightVal) adminHeightVal.textContent = `${zVal.toFixed(2)}m`;
+    if (adminRadiusSlider) { adminRadiusSlider.disabled = false; adminRadiusSlider.value = radVal.toFixed(1); }
+    if (adminRadiusVal) adminRadiusVal.textContent = `${radVal.toFixed(1)}m`;
+    if (adminToggleOnBtn) {
+      adminToggleOnBtn.disabled = false;
+      adminToggleOnBtn.classList.toggle("active", !!sel.fx.on);
+    }
+    if (adminDeleteBtn) adminDeleteBtn.disabled = false;
+    if (adminHint) {
+      adminHint.textContent = state.adminAdding
+        ? "Tap inside any room on the floorplan to drop a new light"
+        : `${sel.room.label} · Drag pin to move · Slide Height (Z) to see live ray-traced shadows`;
+    }
+  } else {
+    if (adminLightName) { adminLightName.disabled = true; adminLightName.value = ""; }
+    if (adminHeightSlider) adminHeightSlider.disabled = true;
+    if (adminHeightVal) adminHeightVal.textContent = "—";
+    if (adminRadiusSlider) adminRadiusSlider.disabled = true;
+    if (adminRadiusVal) adminRadiusVal.textContent = "—";
+    if (adminToggleOnBtn) { adminToggleOnBtn.disabled = true; adminToggleOnBtn.classList.remove("active"); }
+    if (adminDeleteBtn) adminDeleteBtn.disabled = true;
+    if (adminHint) {
+      adminHint.textContent = state.adminAdding
+        ? "Tap inside any room on the floorplan to drop a new light"
+        : "Drag any light pin across the map to move it · Tap a pin to adjust height & shadows";
+    }
+  }
+}
+
+function setAdminMode(enabled) {
+  state.adminMode = enabled;
+  state.adminAdding = false;
+  if (!enabled) {
+    state.adminSel = null;
+    saveLatestConfig();
+  } else {
+    setOpenSheet(null);
+    zoomToRoom(null);
+  }
+  document.body.classList.toggle("admin-active", enabled);
+  if (adminBar) adminBar.classList.toggle("open", enabled);
+  if (adminModeBtn) adminModeBtn.classList.toggle("active", enabled);
+  if (adminModeLabel) adminModeLabel.textContent = enabled ? "Done" : "Admin";
+  canvas.classList.toggle("editing", enabled);
+  syncAdminBar();
+}
+
+if (adminModeBtn) adminModeBtn.addEventListener("click", () => setAdminMode(!state.adminMode));
+if (adminDoneBtn) adminDoneBtn.addEventListener("click", () => setAdminMode(false));
+if (adminAddBtn) adminAddBtn.addEventListener("click", () => {
+  state.adminAdding = !state.adminAdding;
+  syncAdminBar();
+});
+if (adminLightName) adminLightName.addEventListener("input", () => {
+  const sel = getAdminSelected();
+  if (!sel) return;
+  sel.fx.name = adminLightName.value;
+});
+if (adminHeightSlider) adminHeightSlider.addEventListener("input", () => {
+  const sel = getAdminSelected();
+  if (!sel) return;
+  sel.fx.z = Number(adminHeightSlider.value);
+  if (adminHeightVal) adminHeightVal.textContent = `${sel.fx.z.toFixed(2)}m`;
+});
+if (adminRadiusSlider) adminRadiusSlider.addEventListener("input", () => {
+  const sel = getAdminSelected();
+  if (!sel) return;
+  sel.fx.pts[sel.ptIdx][2] = Number(adminRadiusSlider.value);
+  if (adminRadiusVal) adminRadiusVal.textContent = `${sel.fx.pts[sel.ptIdx][2].toFixed(1)}m`;
+});
+if (adminToggleOnBtn) adminToggleOnBtn.addEventListener("click", () => {
+  const sel = getAdminSelected();
+  if (!sel) return;
+  sel.fx.on = !sel.fx.on;
+  if (sel.fx.on && sel.fx.brightness < 0.15) sel.fx.brightness = 0.85;
+  sel.room.on = sel.room.fixtures.some(f => f.on);
+  if (window.osbohomeHA) window.osbohomeHA.pushFixture(sel.room, sel.fx, true);
+  syncUI();
+  syncAdminBar();
+});
+if (adminDeleteBtn) adminDeleteBtn.addEventListener("click", () => {
+  const sel = getAdminSelected();
+  if (!sel) return;
+  if (sel.fx.pts.length > 1) {
+    sel.fx.pts.splice(sel.ptIdx, 1);
+  } else {
+    sel.room.fixtures.splice(sel.fixIdx, 1);
+  }
+  sel.room.on = sel.room.fixtures.some(f => f.on);
+  state.adminSel = null;
+  saveLatestConfig();
+  syncUI();
+  syncAdminBar();
+});
 
 function updateEditPrompt() {
   if (!state.editMode) return;
@@ -2372,10 +2673,42 @@ function updateEditPrompt() {
 }
 
 canvas.addEventListener("pointerdown", (e) => {
-  if (!(state.openSheet === "room" && state.editMode && state.selectedId)) return;
-  const sel = getSelectedRoom();
   const rect = canvas.getBoundingClientRect();
   const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+
+  // Full-floorplan Interactive Admin Mode: grab any light pin anywhere!
+  if (state.adminMode) {
+    if (state.adminAdding) return;
+    let bestDist = 0.58;
+    let bestRoom = null, bestFi = -1, bestPi = -1;
+    for (const r of state.rooms) {
+      for (let fi = 0; fi < r.fixtures.length; fi++) {
+        const f = r.fixtures[fi];
+        if (!f.pts) continue;
+        for (let pi = 0; pi < f.pts.length; pi++) {
+          const [lx, ly] = f.pts[pi];
+          const d = Math.hypot(wx - lx, wy - ly);
+          if (d < bestDist) {
+            bestDist = d; bestRoom = r; bestFi = fi; bestPi = pi;
+          }
+        }
+      }
+    }
+    if (bestRoom && bestFi !== -1) {
+      state.adminSel = { roomId: bestRoom.id, fixIdx: bestFi, ptIdx: bestPi };
+      dragState.active = true;
+      dragState.roomId = bestRoom.id;
+      dragState.fixIdx = bestFi;
+      dragState.ptIdx = bestPi;
+      dragState.moved = false;
+      syncAdminBar();
+      canvas.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
+
+  if (!(state.openSheet === "room" && state.editMode && state.selectedId)) return;
+  const sel = getSelectedRoom();
   const [x0, y0, x1, y1] = sel.rect;
   if (wx < x0 || wx > x1 || wy < y0 || wy > y1) return;
 
@@ -2397,6 +2730,7 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   if (bestFi !== -1) {
     dragState.active = true;
+    dragState.roomId = sel.id;
     dragState.fixIdx = bestFi;
     dragState.ptIdx = bestPi;
     dragState.moved = false;
@@ -2406,14 +2740,14 @@ canvas.addEventListener("pointerdown", (e) => {
 
 canvas.addEventListener("pointermove", (e) => {
   if (!dragState.active) return;
-  const sel = getSelectedRoom();
-  const f = sel.fixtures[dragState.fixIdx];
+  const sel = state.rooms.find(r => r.id === dragState.roomId) || getSelectedRoom();
+  const f = sel && sel.fixtures[dragState.fixIdx];
   if (!f || !f.pts[dragState.ptIdx]) return;
   const rect = canvas.getBoundingClientRect();
   const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
   const [x0, y0, x1, y1] = sel.rect;
-  const nx = Number(clamp(wx, x0 + 0.16, x1 - 0.16).toFixed(2));
-  const ny = Number(clamp(wy, y0 + 0.16, y1 - 0.16).toFixed(2));
+  const nx = Number(clamp(wx, x0 + 0.14, x1 - 0.14).toFixed(2));
+  const ny = Number(clamp(wy, y0 + 0.14, y1 - 0.14).toFixed(2));
   f.pts[dragState.ptIdx][0] = nx;
   f.pts[dragState.ptIdx][1] = ny;
   dragState.moved = true;
@@ -2421,8 +2755,12 @@ canvas.addEventListener("pointermove", (e) => {
 
 canvas.addEventListener("pointerup", (e) => {
   if (!dragState.active) return;
-  if (dragState.moved) suppressNextClick = true;
+  if (dragState.moved) {
+    suppressNextClick = true;
+    if (state.adminMode) saveLatestConfig();
+  }
   dragState.active = false;
+  dragState.roomId = null;
   dragState.fixIdx = -1;
   dragState.ptIdx = -1;
   try { canvas.releasePointerCapture(e.pointerId); } catch {}
@@ -2432,6 +2770,24 @@ canvas.addEventListener("click", (e) => {
   if (suppressNextClick) { suppressNextClick = false; return; }
   const rect = canvas.getBoundingClientRect();
   const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+
+  // Full-floorplan Interactive Admin Mode click: place new light if adding, else select/deselect
+  if (state.adminMode) {
+    if (state.adminAdding) {
+      const targetRoom =
+        state.rooms.find(r => r.interior && pointInRoom(r, wx, wy)) ||
+        state.rooms.find(r => !r.interior && pointInRoom(r, wx, wy));
+      if (targetRoom) {
+        const newIdx = addFixtureToRoom(targetRoom, wx, wy);
+        state.adminAdding = false;
+        state.adminSel = { roomId: targetRoom.id, fixIdx: newIdx, ptIdx: 0 };
+        saveLatestConfig();
+        syncAdminBar();
+      }
+      return;
+    }
+    return;
+  }
 
   // If currently in Edit Mode inside a zoomed room: tapping inside that room drops a new light!
   if (state.openSheet === "room" && state.editMode && state.selectedId) {
@@ -2498,7 +2854,9 @@ function buildConfigPayload() {
       brightness: Number(r.brightness.toFixed(2)),
       hex: r.hex,
       fixtures: r.fixtures.map(f => ({
-        id: f.id, name: f.name, kind: f.kind || "light", strand: f.strand || null, strands: f.strands || null,
+        id: f.id, name: f.name, kind: f.kind || "light", haEntity: f.haEntity || "",
+        z: typeof f.z === "number" ? Number(f.z.toFixed(2)) : 2.4,
+        strand: f.strand || null, strands: f.strands || null,
         onOffOnly: !!f.onOffOnly, wallSwitchOnly: !!f.wallSwitchOnly,
         pts: f.pts, on: f.on, hex: f.hex || r.hex, brightness: typeof f.brightness === "number" ? f.brightness : r.brightness,
       })),

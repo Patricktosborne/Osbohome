@@ -31,11 +31,15 @@
     </button>
   </div>
 
-  <!-- Top-Right: Christmas Lights, Scenes & Home Settings -->
+  <!-- Top-Right: Christmas Lights, Admin Mode, Scenes & Home Settings -->
   <div class="floating-dock dock-tr">
     <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Toggle Christmas Lights" title="Christmas Lights">
       <span class="tile-icon">🎄</span>
       <span class="tile-label" id="christmasLabel">Xmas</span>
+    </button>
+    <button class="squircle-tile" id="adminModeBtn" aria-label="Toggle Interactive Admin Mode" title="Admin Mode: Move, Delete & Adjust Light Height">
+      <span class="tile-icon">🛠️</span>
+      <span class="tile-label" id="adminModeLabel">Admin</span>
     </button>
     <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
       <span class="tile-icon">✦</span>
@@ -69,6 +73,39 @@
       <span class="tile-icon-sm">⏻</span>
     </button>
   </div>
+
+  <!-- Interactive Admin Mode Floating Bar (Full-Floorplan Drag, Height Z, Spread, Add & Delete) -->
+  <section class="admin-bar" id="adminBar" aria-hidden="true">
+    <div class="admin-bar-top">
+      <div class="admin-title-wrap">
+        <span class="admin-badge">ADMIN</span>
+        <input class="fixture-input admin-name-input" id="adminLightName" type="text" placeholder="Tap any light pin to edit" aria-label="Selected light name" disabled />
+      </div>
+      <div class="admin-bar-actions">
+        <button class="mini-btn" id="adminAddBtn" title="Tap anywhere on map to place a new light">+ Add</button>
+        <button class="mini-btn" id="adminToggleOnBtn" title="Toggle selected light" disabled>⏻</button>
+        <button class="del-btn" id="adminDeleteBtn" title="Delete selected light" disabled>✕</button>
+        <button class="mini-btn accent-btn" id="adminDoneBtn">Done</button>
+      </div>
+    </div>
+    <div class="admin-sliders" id="adminSliders">
+      <div class="admin-slider-col">
+        <div class="control-label">
+          <span>Height (Z)</span>
+          <span id="adminHeightVal">2.4m</span>
+        </div>
+        <input type="range" id="adminHeightSlider" min="0.2" max="2.8" step="0.05" value="2.4" disabled />
+      </div>
+      <div class="admin-slider-col">
+        <div class="control-label">
+          <span>Spread</span>
+          <span id="adminRadiusVal">3.0m</span>
+        </div>
+        <input type="range" id="adminRadiusSlider" min="1.2" max="6.0" step="0.1" value="3.0" disabled />
+      </div>
+    </div>
+    <p class="admin-hint" id="adminHint">Drag any light pin across the map to move it · Tap a pin to adjust height &amp; shadows</p>
+  </section>
 
   <!-- Subtle Edit Mode Banner (shown only while editing lights in a zoomed room) -->
   <div class="edit-toast" id="editToast">Tap inside room to place a new light</div>
