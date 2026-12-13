@@ -512,6 +512,8 @@ const state = {
   christmasGlow: 1.0,
   christmasOutdoorOn: true,
   christmasOutdoorGlow: 1.0,
+  exteriorFocus: false,
+  exteriorFocusAlpha: 0.0,
   camera: {
     x: -7.22,
     y: -2.95,
@@ -537,6 +539,8 @@ const state = {
     temp: null, feels: null, hi: null, lo: null, hum: null, wind: null,
     code: 0, desc: "Studio City, CA", icon: "🌤️", sunrise: "--:--", sunset: "--:--",
     cloudCover: 0.12, isRaining: false,
+    override: "live", // live | clear | cloudy | rain (always defaults to real live weather)
+    forecast: [],
   },
   climate: {
     insideTemp: 71,
@@ -878,11 +882,32 @@ const WMO_CODES = {
   95: ["Thunderstorm",  "⛈️", "⛈️", 0.95, true ],
 };
 
+function getEffectiveWeather() {
+  const w = state.weather;
+  const ov = w.override || "live";
+  const isDay = state.displayHour >= 6.5 && state.displayHour < 18.2;
+  if (ov === "clear") {
+    return { isRaining: false, cloudCover: 0.04, desc: "Clear Sky", icon: isDay ? "☀️" : "🌙" };
+  }
+  if (ov === "cloudy") {
+    return { isRaining: false, cloudCover: 0.72, desc: "Overcast", icon: "☁️" };
+  }
+  if (ov === "rain") {
+    return { isRaining: true, cloudCover: 0.94, desc: "Rain", icon: "🌧️" };
+  }
+  return {
+    isRaining: !!w.isRaining,
+    cloudCover: typeof w.cloudCover === "number" ? w.cloudCover : 0.12,
+    desc: w.desc || "Studio City, CA",
+    icon: w.icon || (isDay ? "🌤️" : "🌙"),
+  };
+}
+
 async function fetchStudioCityWeather() {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${LAT_DEG}&longitude=${LON_DEG}` +
     `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day` +
-    `&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset` +
     `&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles`;
   try {
     const res = await fetch(url);
@@ -895,6 +920,22 @@ async function fetchStudioCityWeather() {
       const [hh, mm] = (iso.split("T")[1] || "0:0").split(":").map(Number);
       return formatHour(hh + mm / 60);
     };
+    const forecast = [];
+    if (day && Array.isArray(day.time)) {
+      for (let i = 0; i < Math.min(7, day.time.length); i++) {
+        const dt = new Date(`${day.time[i]}T12:00:00`);
+        const dayLbl = i === 0 ? "Today" : dt.toLocaleDateString("en-US", { weekday: "short" });
+        const dwmo = WMO_CODES[day.weather_code ? day.weather_code[i] : 1] || WMO_CODES[1];
+        forecast.push({
+          day: dayLbl,
+          icon: dwmo[1],
+          desc: dwmo[0],
+          hi: Math.round(day.temperature_2m_max[i]),
+          lo: Math.round(day.temperature_2m_min[i]),
+          pop: day.precipitation_probability_max ? Math.round(day.precipitation_probability_max[i] || 0) : 0,
+        });
+      }
+    }
     Object.assign(state.weather, {
       temp: Math.round(cur.temperature_2m),
       feels: Math.round(cur.apparent_temperature),
@@ -905,6 +946,7 @@ async function fetchStudioCityWeather() {
       code: cur.weather_code, desc: wmo[0], icon: cur.is_day ? wmo[1] : wmo[2],
       sunrise: fmtIso(day.sunrise[0]), sunset: fmtIso(day.sunset[0]),
       cloudCover: wmo[3], isRaining: wmo[4],
+      forecast,
     });
     syncWeatherUI();
   } catch {
@@ -915,19 +957,52 @@ async function fetchStudioCityWeather() {
 
 function syncWeatherUI() {
   const w = state.weather;
-  if (w.temp === null) return;
-  weatherTileIcon.textContent = w.icon;
-  weatherTileTemp.textContent = `${w.temp}°`;
-  if (weatherTileCond) weatherTileCond.textContent = w.desc;
-  document.getElementById("wHeroIcon").textContent = w.icon;
-  document.getElementById("wHeroTemp").textContent = `${w.temp}°F`;
-  document.getElementById("wHeroDesc").textContent = `${w.desc} · Studio City, CA`;
-  document.getElementById("wFeels").textContent = `${w.feels}°F`;
-  document.getElementById("wHiLo").textContent = `${w.hi}° / ${w.lo}°`;
-  document.getElementById("wHum").textContent = `${w.hum}%`;
-  document.getElementById("wWind").textContent = `${w.wind} mph`;
-  document.getElementById("wSunrise").textContent = w.sunrise;
-  document.getElementById("wSunset").textContent = w.sunset;
+  const eff = getEffectiveWeather();
+  weatherTileIcon.textContent = eff.icon;
+  if (weatherTileCond) weatherTileCond.textContent = eff.desc;
+  document.getElementById("wHeroIcon").textContent = eff.icon;
+  document.getElementById("wHeroDesc").textContent =
+    w.override === "live" ? `${eff.desc} · Studio City, CA` : `${eff.desc} (Preview) · Studio City, CA`;
+
+  if (w.temp !== null) {
+    weatherTileTemp.textContent = `${w.temp}°`;
+    document.getElementById("wHeroTemp").textContent = `${w.temp}°F`;
+    document.getElementById("wFeels").textContent = `${w.feels}°F`;
+    document.getElementById("wHiLo").textContent = `${w.hi}° / ${w.lo}°`;
+    document.getElementById("wHum").textContent = `${w.hum}%`;
+    document.getElementById("wWind").textContent = `${w.wind} mph`;
+    document.getElementById("wSunrise").textContent = w.sunrise;
+    document.getElementById("wSunset").textContent = w.sunset;
+  }
+
+  // Render 7-Day Forecast list
+  const flist = document.getElementById("wForecastList");
+  if (flist && Array.isArray(w.forecast) && w.forecast.length) {
+    const minAll = Math.min(...w.forecast.map(d => d.lo));
+    const maxAll = Math.max(...w.forecast.map(d => d.hi));
+    const span = Math.max(1, maxAll - minAll);
+    flist.innerHTML = "";
+    for (const d of w.forecast) {
+      const leftPct = ((d.lo - minAll) / span) * 100;
+      const widthPct = Math.max(10, ((d.hi - d.lo) / span) * 100);
+      const row = document.createElement("div");
+      row.className = "w-forecast-row";
+      row.innerHTML = `
+        <span class="w-f-day">${d.day}</span>
+        <span class="w-f-icon" title="${d.desc}">${d.icon}</span>
+        <span class="w-f-pop">${d.pop >= 10 ? d.pop + "%" : ""}</span>
+        <span class="w-f-lo">${d.lo}°</span>
+        <div class="w-bar-track"><div class="w-bar-fill" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%"></div></div>
+        <span class="w-f-hi">${d.hi}°</span>
+      `;
+      flist.appendChild(row);
+    }
+  }
+
+  document.querySelectorAll("#wOverrideGroup .seg-btn[data-weather-mode]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.weatherMode === (w.override || "live"));
+  });
+
   syncClimateUI();
   syncSprinklersUI();
 }
@@ -1116,28 +1191,31 @@ function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.68, alpha = 0.36)
 // ==========================================================================
 function drawScene() {
   const { elDeg, elVis, azDeg } = computeSun(state.displayHour);
+  const effW = getEffectiveWeather();
+  const isRainMode = effW.isRaining;
   const dayFac = smoothstep(-4, 24, elVis);
-  const middayBoost = smoothstep(32, 68, elVis);
+  const middayBoost = isRainMode ? 0 : smoothstep(32, 68, elVis);
   const isEvening = smoothstep(180, 225, azDeg);
-  const goldenFac = smoothstep(-3.5, 6, elVis) * (1 - smoothstep(18, 42, elVis));
-  const sunsetPeak = isEvening * smoothstep(-2.0, 3.0, elVis) * (1 - smoothstep(10, 24, elVis));
-  const cloudDim = 1 - state.weather.cloudCover * 0.32;
+  const goldenFac = isRainMode ? 0 : smoothstep(-3.5, 6, elVis) * (1 - smoothstep(18, 42, elVis));
+  const sunsetPeak = isRainMode ? 0 : isEvening * smoothstep(-2.0, 3.0, elVis) * (1 - smoothstep(10, 24, elVis));
+  const cloudDim = 1 - effW.cloudCover * 0.36;
 
-  // Exterior: deep neutral midnight charcoal at night (50% desaturated blue), warm sunlit tones during day
-  const bgNight = [8, 9, 12];
-  const bgDay   = mixRgb([218, 204, 182], [244, 236, 222], middayBoost);
+  // Exterior: deep neutral midnight charcoal at night, warm sunlit tones during clear day, cool overcast when raining
+  const bgNight = [7, 8, 11];
+  const bgDayClear = mixRgb([218, 204, 182], [244, 236, 222], middayBoost);
+  const bgDay = isRainMode ? [136, 144, 154] : bgDayClear;
   const bgGold  = mixRgb([138, 78, 44], [156, 62, 26], isEvening);
   let yardBg = mixRgb(bgNight, bgDay, dayFac);
   yardBg = mixRgb(yardBg, bgGold, goldenFac * 0.56);
   yardBg = mixRgb(yardBg, [176, 66, 22], sunsetPeak * 0.42);
 
   // House orientation: East = Right (+x, Backyard), West = Left (-x, Front Yard), North = Top (+y, Primary Bed), South = Bottom (-y)
-  // Sunset (~294° WNW) comes directly from the Front Yard / Primary Bedroom corner (-x, +y)!
+  // In Rain Mode during the day, the sun is completely hidden by overcast skies
   const azRad = azDeg * Math.PI / 180;
   const rayX = -Math.sin(azRad);
   const rayY = -Math.cos(azRad);
-  const sunVisible = elVis > -1.0;
-  const sunStrength = smoothstep(-1.2, 10, elVis) * cloudDim * (1 + 0.18 * middayBoost);
+  const sunVisible = !isRainMode && elVis > -1.0;
+  const sunStrength = isRainMode ? 0 : smoothstep(-1.2, 10, elVis) * cloudDim * (1 + 0.18 * middayBoost);
   const shadowLen = sunVisible ? clamp(2.0 / Math.max(0.22, Math.tan(Math.max(6, elVis) * Math.PI / 180)), 0.52, 7.4) : 0;
 
   // Sunlight color: warm honey-amber at morning, rich amber at late afternoon, almost pure orange right before sunset, crisp bright at midday
@@ -1181,6 +1259,96 @@ function drawScene() {
   ectx.fillRect(1.50, -1.20, 2.04, 4.78);
   ectx.fillStyle = rgba(woodDeck, 1);
   ectx.fillRect(3.54, -0.36, 3.65, 7.80);
+
+  // Shared exterior architectural details renderer (drawn blurred in Pass 1 by default; cross-faded crisp in Pass 2 when exterior is clicked)
+  const drawExteriorDetails = (tc, alphaMul = 1.0) => {
+    if (alphaMul <= 0.01) return;
+    const extNeutralFill = mixRgb([26, 30, 38], [118, 112, 102], dayFac);
+    const extPavingFill  = mixRgb([34, 39, 49], [142, 134, 122], dayFac);
+    const extNeutralEdge = mixRgb([56, 62, 74], [86, 78, 68], dayFac);
+    const extBushCol     = mixRgb([22, 26, 33], [96, 98, 90], dayFac);
+    const extBushHi      = mixRgb([30, 35, 44], [112, 114, 104], dayFac);
+
+    tc.save();
+    tc.globalAlpha *= alphaMul;
+    // 1. Matching-lightness Driveway & Front Walkway (scooted up with planting gap, extending smoothly off-frame left, no slab lines)
+    tc.fillStyle = rgba(extPavingFill, lerp(0.32, 0.40, dayFac));
+    tc.fillRect(-22.0, -7.15, 15.85, 5.75);  // Driveway (y: -7.15 .. -1.40)
+    tc.fillRect(-22.0, -0.96, 13.75, 0.90);  // Walkway (y: -0.96 .. -0.06 — clean 0.44m gap above driveway!)
+    tc.fillRect(-8.30, -1.32,  2.15, 2.40);  // Front porch landing pad
+
+    // 2. Generous, randomized front yard bushes (big & small organic clusters filling ~3x more front yard bed space)
+    const frontBushes = [
+      [-12.60, 7.25, 0.72], [-13.35, 6.70, 0.56], [-12.48, 6.15, 0.84], [-13.45, 5.65, 0.68],
+      [-12.55, 5.05, 0.62], [-13.28, 4.42, 0.88], [-12.45, 3.85, 0.74], [-13.55, 3.45, 0.54],
+      [-12.62, 2.95, 0.82],
+      [-11.82, 2.52, 0.78], [-11.05, 2.75, 0.58], [-10.35, 2.42, 0.92], [-9.42, 2.68, 0.66],
+      [-8.78,  2.35, 0.62], [-8.68,  1.62, 0.52], [-8.75,  1.05, 0.42],
+      [-12.95, 2.10, 0.68], [-13.68, 1.42, 0.76], [-12.55, 0.85, 0.52], [-13.30, 0.38, 0.48],
+      [-11.85, 0.28, 0.44], [-10.40, 0.24, 0.46], [-9.45,  0.42, 0.56], [-9.65,  1.45, 0.50],
+      [-12.15, 1.75, 0.42], [-11.20, 3.00, 0.46],
+    ];
+    for (let bi = 0; bi < frontBushes.length; bi++) {
+      const [bx, by, br] = frontBushes[bi];
+      tc.fillStyle = rgba(extBushCol, lerp(0.32, 0.36, dayFac));
+      tc.beginPath(); tc.arc(bx, by, br, 0, Math.PI * 2); tc.fill();
+      tc.fillStyle = rgba(extBushHi, lerp(0.18, 0.22, dayFac));
+      tc.beginPath(); tc.arc(bx - br * 0.16, by + br * 0.14, br * 0.58, 0, Math.PI * 2); tc.fill();
+    }
+
+    // 3. Subtle Backyard Deck outline + faint plank texture + Patio Table & Chairs
+    tc.fillStyle = rgba(extNeutralFill, lerp(0.16, 0.22, dayFac));
+    tc.strokeStyle = rgba(extNeutralEdge, lerp(0.16, 0.20, dayFac));
+    tc.lineWidth = 0.035;
+    drawRoundedRect(tc, 3.56, -0.34, 3.62, 7.72, 0.06);
+    tc.fill(); tc.stroke();
+
+    tc.strokeStyle = rgba(extNeutralEdge, lerp(0.08, 0.12, dayFac));
+    tc.lineWidth = 0.02;
+    for (let dy = 0.20; dy < 7.20; dy += 0.48) {
+      tc.beginPath(); tc.moveTo(3.60, dy); tc.lineTo(7.14, dy); tc.stroke();
+    }
+
+    const ptx = 5.38, pty = 2.05, ptw = 1.18, pth = 2.05;
+    tc.fillStyle = rgba(extNeutralFill, lerp(0.30, 0.36, dayFac));
+    tc.strokeStyle = rgba(extNeutralEdge, lerp(0.22, 0.28, dayFac));
+    tc.lineWidth = 0.03;
+    const patioChairs = [
+      [ptx - ptw * 0.5 - 0.34, pty - 0.52, 0.28, 0.38],
+      [ptx - ptw * 0.5 - 0.34, pty + 0.14, 0.28, 0.38],
+      [ptx + ptw * 0.5 + 0.06, pty - 0.52, 0.28, 0.38],
+      [ptx + ptw * 0.5 + 0.06, pty + 0.14, 0.28, 0.38],
+      [ptx - 0.19, pty + pth * 0.5 + 0.06, 0.38, 0.28],
+      [ptx - 0.19, pty - pth * 0.5 - 0.34, 0.38, 0.28],
+    ];
+    for (const [cx, cy, cw, ch] of patioChairs) {
+      drawRoundedRect(tc, cx, cy, cw, ch, 0.07);
+      tc.fill(); tc.stroke();
+    }
+    tc.fillStyle = rgba(extNeutralFill, lerp(0.38, 0.44, dayFac));
+    drawRoundedRect(tc, ptx - ptw * 0.5, pty - pth * 0.5, ptw, pth, 0.12);
+    tc.fill(); tc.stroke();
+
+    // 4. Neutral Front Yard Eucalyptus Tree
+    const ex = SCENE_PROPS.eucalyptus.x, ey = SCENE_PROPS.eucalyptus.y;
+    const treeFill  = mixRgb([24, 28, 36], [106, 102, 96], dayFac);
+    const treeInner = mixRgb([32, 36, 46], [122, 118, 110], dayFac);
+    const treeRing  = mixRgb([58, 64, 76], [84, 78, 70], dayFac);
+    tc.fillStyle = `rgba(0, 0, 0, ${0.12 + 0.06 * dayFac})`;
+    tc.beginPath(); tc.arc(ex + 0.10, ey - 0.10, 1.12, 0, Math.PI * 2); tc.fill();
+    tc.fillStyle = rgba(treeFill, lerp(0.34, 0.38, dayFac));
+    tc.strokeStyle = rgba(treeRing, lerp(0.22, 0.26, dayFac));
+    tc.lineWidth = 0.035;
+    tc.beginPath(); tc.arc(ex, ey, 1.08, 0, Math.PI * 2); tc.fill(); tc.stroke();
+    tc.fillStyle = rgba(treeInner, lerp(0.24, 0.28, dayFac));
+    tc.beginPath(); tc.arc(ex - 0.14, ey + 0.12, 0.64, 0, Math.PI * 2); tc.fill();
+    tc.fillStyle = rgba(treeRing, lerp(0.32, 0.36, dayFac));
+    tc.beginPath(); tc.arc(ex, ey, 0.10, 0, Math.PI * 2); tc.fill();
+    tc.restore();
+  };
+
+  // Draw exterior details into Pass 1 (blurred by default until exterior is clicked!)
+  drawExteriorDetails(ectx, 1.0);
 
   if (sunVisible && sunStrength > 0.02) {
     ectx.save();
@@ -1307,89 +1475,37 @@ function drawScene() {
   ctx.filter = "none";
   applyWorldTransform(ctx);
 
-  // Subtle low-contrast exterior architectural hints (Driveway, Front Walkway w/ planting gap, Lush Randomized Bushes, Backyard Deck & Patio Furniture)
-  {
-    const extNeutralFill = mixRgb([26, 30, 38], [118, 112, 102], dayFac);
-    const extPavingFill  = mixRgb([34, 39, 49], [142, 134, 122], dayFac);
-    const extNeutralEdge = mixRgb([56, 62, 74], [86, 78, 68], dayFac);
-    const extBushCol     = mixRgb([22, 26, 33], [96, 98, 90], dayFac);
-    const extBushHi      = mixRgb([30, 35, 44], [112, 114, 104], dayFac);
-
-    ctx.save();
-    // 1. Matching-lightness Driveway & Front Walkway (scooted up with planting gap, extending smoothly off-frame left, no slab lines)
-    ctx.fillStyle = rgba(extPavingFill, lerp(0.32, 0.40, dayFac));
-    ctx.fillRect(-22.0, -7.15, 15.85, 5.75);  // Driveway (y: -7.15 .. -1.40)
-    ctx.fillRect(-22.0, -0.96, 13.75, 0.90);  // Walkway (y: -0.96 .. -0.06 — clean 0.44m gap above driveway!)
-    ctx.fillRect(-8.30, -1.32,  2.15, 2.40);  // Front porch landing pad
-
-    // 2. Generous, randomized front yard bushes (big & small organic clusters filling ~3x more front yard bed space)
-    const frontBushes = [
-      // Deep foundation bed west of Primary Bedroom
-      [-12.60, 7.25, 0.72], [-13.35, 6.70, 0.56], [-12.48, 6.15, 0.84], [-13.45, 5.65, 0.68],
-      [-12.55, 5.05, 0.62], [-13.28, 4.42, 0.88], [-12.45, 3.85, 0.74], [-13.55, 3.45, 0.54],
-      [-12.62, 2.95, 0.82],
-      // Wide landscaped bed south of Primary Bedroom & around the front yard
-      [-11.82, 2.52, 0.78], [-11.05, 2.75, 0.58], [-10.35, 2.42, 0.92], [-9.42, 2.68, 0.66],
-      [-8.78,  2.35, 0.62], [-8.68,  1.62, 0.52], [-8.75,  1.05, 0.42],
-      // Secondary organic mid-yard & walkway-border shrubs (around eucalyptus without crowding it)
-      [-12.95, 2.10, 0.68], [-13.68, 1.42, 0.76], [-12.55, 0.85, 0.52], [-13.30, 0.38, 0.48],
-      [-11.85, 0.28, 0.44], [-10.40, 0.24, 0.46], [-9.45,  0.42, 0.56], [-9.65,  1.45, 0.50],
-      [-12.15, 1.75, 0.42], [-11.20, 3.00, 0.46],
-    ];
-    for (let bi = 0; bi < frontBushes.length; bi++) {
-      const [bx, by, br] = frontBushes[bi];
-      ctx.fillStyle = rgba(extBushCol, lerp(0.32, 0.36, dayFac));
-      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = rgba(extBushHi, lerp(0.18, 0.22, dayFac));
-      ctx.beginPath(); ctx.arc(bx - br * 0.16, by + br * 0.14, br * 0.58, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // 3. Subtle Backyard Deck outline + faint plank texture + Patio Table & Chairs
-    ctx.fillStyle = rgba(extNeutralFill, lerp(0.16, 0.22, dayFac));
-    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.16, 0.20, dayFac));
-    ctx.lineWidth = 0.035;
-    drawRoundedRect(ctx, 3.56, -0.34, 3.62, 7.72, 0.06);
-    ctx.fill(); ctx.stroke();
-
-    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.08, 0.12, dayFac));
-    ctx.lineWidth = 0.02;
-    for (let dy = 0.20; dy < 7.20; dy += 0.48) {
-      ctx.beginPath(); ctx.moveTo(3.60, dy); ctx.lineTo(7.14, dy); ctx.stroke();
-    }
-
-    // Subtle Patio Dining Table & 6 Chairs on the Deck
-    const ptx = 5.38, pty = 2.05, ptw = 1.18, pth = 2.05;
-    ctx.fillStyle = rgba(extNeutralFill, lerp(0.30, 0.36, dayFac));
-    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.22, 0.28, dayFac));
-    ctx.lineWidth = 0.03;
-    const patioChairs = [
-      [ptx - ptw * 0.5 - 0.34, pty - 0.52, 0.28, 0.38],
-      [ptx - ptw * 0.5 - 0.34, pty + 0.14, 0.28, 0.38],
-      [ptx + ptw * 0.5 + 0.06, pty - 0.52, 0.28, 0.38],
-      [ptx + ptw * 0.5 + 0.06, pty + 0.14, 0.28, 0.38],
-      [ptx - 0.19, pty + pth * 0.5 + 0.06, 0.38, 0.28],
-      [ptx - 0.19, pty - pth * 0.5 - 0.34, 0.38, 0.28],
-    ];
-    for (const [cx, cy, cw, ch] of patioChairs) {
-      drawRoundedRect(ctx, cx, cy, cw, ch, 0.07);
-      ctx.fill(); ctx.stroke();
-    }
-    ctx.fillStyle = rgba(extNeutralFill, lerp(0.38, 0.44, dayFac));
-    drawRoundedRect(ctx, ptx - ptw * 0.5, pty - pth * 0.5, ptw, pth, 0.12);
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
+  // Crisp exterior details cross-fade in ONLY when user clicks outside the house!
+  if (state.exteriorFocusAlpha > 0.01) {
+    drawExteriorDetails(ctx, state.exteriorFocusAlpha);
   }
 
-  const floorDay = mixRgb([90, 80, 68], [116, 106, 92], middayBoost);
+  const floorDay = isRainMode
+    ? [78, 82, 86]
+    : mixRgb([90, 80, 68], [116, 106, 92], middayBoost);
   const floorWarm = mixRgb(floorDay, mixRgb([112, 82, 56], [126, 72, 42], isEvening), goldenFac * 0.38 + sunsetPeak * 0.30);
-  const floorBase = mixRgb([26, 31, 41], floorWarm, dayFac);
+  const floorBase = mixRgb([13, 15, 20], floorWarm, dayFac);
   for (const r of state.rooms) {
     // (existing room animations)
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
+    // Rooms with warm lights on get a genuinely cozy warm floor background instead of clinical dark slate
+    let roomFloor = floorBase;
+    if (r.curBright > 0.005) {
+      const warmth = clamp((r.curR - r.curB) / 145, 0, 1);
+      const warmTarget = mixRgb(
+        [34, 24, 16],
+        [r.curR * 0.24, r.curG * 0.17, r.curB * 0.10],
+        0.55
+      );
+      const coolTarget = [r.curR * 0.14, r.curG * 0.15, r.curB * 0.17];
+      const litTarget = mixRgb(coolTarget, warmTarget, warmth);
+      const lift = clamp(r.curBright * (0.28 + 0.56 * warmth), 0, 0.82) * (1 - 0.52 * dayFac);
+      roomFloor = mixRgb(floorBase, litTarget, lift);
+    }
     ctx.save();
     traceRoomPath(ctx, r);
-    ctx.fillStyle = rgba(floorBase, 1);
+    ctx.fillStyle = rgba(roomFloor, 1);
     ctx.fill();
     ctx.clip();
     drawRoomAmbientOcclusion(ctx, x0, y0, x1, y1, 0.72, 0.34 + 0.08 * dayFac);
@@ -1398,7 +1514,7 @@ function drawScene() {
 
   // Architectural Closets between Primary Bedroom & Bathroom 1 (top -> Primary Bed, bottom -> Hallway)
   {
-    const closetFloor = mixRgb([21, 25, 34], [84, 74, 62], dayFac);
+    const closetFloor = mixRgb([11, 13, 17], [84, 74, 62], dayFac);
     ctx.fillStyle = rgba(closetFloor, 1);
     ctx.fillRect(-6.15, 4.72, 1.20, 2.78);
     // Subtle closet shelf/rod lines
@@ -2596,27 +2712,59 @@ function drawScene() {
     }
   }
 
-  // Front Yard Eucalyptus Tree — simple, subtle neutral architectural silhouette
-  {
-    const ex = SCENE_PROPS.eucalyptus.x, ey = SCENE_PROPS.eucalyptus.y;
+  // Subtle Rain Effect outside the house when raining (day or night, strictly clipped outside interior rooms)
+  if (isRainMode) {
     ctx.save();
-    const treeFill  = mixRgb([24, 28, 36], [106, 102, 96], dayFac);
-    const treeInner = mixRgb([32, 36, 46], [122, 118, 110], dayFac);
-    const treeRing  = mixRgb([58, 64, 76], [84, 78, 70], dayFac);
+    ctx.beginPath();
+    ctx.rect(-24, -24, 48, 48);
+    for (const ir of state.rooms) {
+      if (!ir.interior) continue;
+      if (Array.isArray(ir.poly) && ir.poly.length >= 3) {
+        ctx.moveTo(ir.poly[0][0], ir.poly[0][1]);
+        for (let k = 1; k < ir.poly.length; k++) ctx.lineTo(ir.poly[k][0], ir.poly[k][1]);
+        ctx.closePath();
+      } else {
+        const [rx0, ry0, rx1, ry1] = ir.rect;
+        ctx.rect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      }
+    }
+    ctx.clip("evenodd");
 
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.12 + 0.06 * dayFac})`;
-    ctx.beginPath(); ctx.arc(ex + 0.10, ey - 0.10, 1.12, 0, Math.PI * 2); ctx.fill();
+    // Soft rain streaks
+    const dropCount = IS_LITE_DEVICE ? 44 : 88;
+    ctx.strokeStyle = dayFac > 0.35
+      ? "rgba(215, 228, 242, 0.24)"
+      : "rgba(176, 204, 238, 0.20)";
+    ctx.lineWidth = 0.026;
+    ctx.lineCap = "round";
+    for (let i = 0; i < dropCount; i++) {
+      const seed = i * 19.37;
+      const speed = 5.4 + (i % 5) * 0.9;
+      const phase = ((nowSec * speed + seed) % 20) / 20;
+      const rx = -15.5 + ((i * 3.17 + phase * 2.2) % 29.0);
+      const ry = 9.5 - phase * 19.5;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 0.14, ry - 0.56);
+      ctx.stroke();
+    }
 
-    ctx.fillStyle = rgba(treeFill, lerp(0.34, 0.38, dayFac));
-    ctx.strokeStyle = rgba(treeRing, lerp(0.22, 0.26, dayFac));
-    ctx.lineWidth = 0.035;
-    ctx.beginPath(); ctx.arc(ex, ey, 1.08, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = rgba(treeInner, lerp(0.24, 0.28, dayFac));
-    ctx.beginPath(); ctx.arc(ex - 0.14, ey + 0.12, 0.64, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = rgba(treeRing, lerp(0.32, 0.36, dayFac));
-    ctx.beginPath(); ctx.arc(ex, ey, 0.10, 0, Math.PI * 2); ctx.fill();
+    // Subtle expanding raindrop ripples on the yard/driveway/deck
+    const rippleCount = IS_LITE_DEVICE ? 12 : 24;
+    ctx.lineWidth = 0.022;
+    for (let i = 0; i < rippleCount; i++) {
+      const life = ((nowSec * 0.85 + i * 0.41) % 1);
+      const rx = -14.2 + ((i * 5.73 + Math.floor(nowSec * 0.85 + i * 0.41) * 3.1) % 26.5);
+      const ry = -7.8 + ((i * 4.19 + Math.floor(nowSec * 0.85 + i * 0.41) * 2.7) % 16.0);
+      const rad = 0.06 + life * 0.36;
+      const alpha = (1 - life) * (dayFac > 0.35 ? 0.20 : 0.16);
+      ctx.strokeStyle = dayFac > 0.35
+        ? `rgba(220, 232, 245, ${alpha.toFixed(3)})`
+        : `rgba(176, 204, 238, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(rx, ry, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -2940,6 +3088,7 @@ function animate(nowMs) {
   const k = Math.min(1, dt * 9.0);
   state.christmasGlow = lerp(state.christmasGlow, state.christmasOn ? 1 : 0, k);
   state.christmasOutdoorGlow = lerp(state.christmasOutdoorGlow, state.christmasOutdoorOn ? 1 : 0, k);
+  state.exteriorFocusAlpha = lerp(state.exteriorFocusAlpha, state.exteriorFocus ? 1 : 0, k);
   state.camera.spotlightGlow = lerp(state.camera.spotlightGlow, state.camera.spotlightOn ? 1 : 0, k);
   state.camera.carAlpha = lerp(state.camera.carAlpha, state.camera.vehicleDetected ? 1 : 0, k);
   lightTapPulse.alpha = Math.max(0, lightTapPulse.alpha - dt * 3.4);
@@ -3487,10 +3636,16 @@ canvas.addEventListener("click", (e) => {
     state.rooms.find(r => r.interior && pointInRoom(r, wx, wy)) ||
     state.rooms.find(r => !r.interior && pointInRoom(r, wx, wy));
 
+  // Outside of house stays blurry unless you click outside (and unblurs/refocuses on click!)
   if (!hit) {
-    if (state.openSheet) setOpenSheet(null);
+    if (state.openSheet) {
+      setOpenSheet(null);
+    } else {
+      state.exteriorFocus = !state.exteriorFocus;
+    }
     return;
   }
+  state.exteriorFocus = !hit.interior;
 
   const now = performance.now();
   if (lastTapRoomId === hit.id && (now - lastTapTime) < 280) {
@@ -3659,6 +3814,7 @@ function setOpenSheet(which) {
   const showScrim = which !== null && !(which === "camera" && state.camera.stage === "mini");
   popoverScrim.classList.toggle("open", showScrim);
   popoverScrim.classList.toggle("room-focus", which === "room");
+  popoverScrim.classList.toggle("weather-blur", which === "weather");
 
   weatherTileBtn.classList.toggle("active", which === "climate" || which === "weather");
   scenesTileBtn.classList.toggle("active", which === "scenes");
@@ -3675,7 +3831,20 @@ document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click
 timeTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "time" ? null : "time"));
 const heroDateBtn = document.getElementById("heroDateBtn");
 if (heroDateBtn) heroDateBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "time" ? null : "time"));
-weatherTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "climate" ? null : "climate"));
+weatherTileBtn.addEventListener("click", () => {
+  syncWeatherUI();
+  setOpenSheet(state.openSheet === "weather" ? null : "weather");
+});
+const wOpenThermostatBtn = document.getElementById("wOpenThermostatBtn");
+if (wOpenThermostatBtn) {
+  wOpenThermostatBtn.addEventListener("click", () => setOpenSheet("climate"));
+}
+document.querySelectorAll("#wOverrideGroup .seg-btn[data-weather-mode]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.weather.override = btn.dataset.weatherMode || "live";
+    syncWeatherUI();
+  });
+});
 scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "scenes" ? null : "scenes"));
 if (homeSettingsBtn) homeSettingsBtn.addEventListener("click", () => {
   syncHomeSettingsUI();

@@ -1757,6 +1757,112 @@ html[data-orientation="portrait"] .dock-bottom .squircle-tile.compact {
   display: block;
 }
 
+/* Centered Weather & 7-Day Forecast Modal (blurs entire background, obeys day/night theme) */
+.popover-scrim.weather-blur {
+  z-index: 38;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  background: rgba(6, 9, 16, 0.42);
+}
+
+html[data-theme="light"] .popover-scrim.weather-blur {
+  background: rgba(235, 228, 218, 0.36);
+}
+
+.weather-center-sheet {
+  z-index: 42;
+  left: 50% !important;
+  top: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: min(560px, calc(100vw - 28px));
+  max-height: min(86dvh, 720px);
+  transform: translate(-50%, -50%) scale(0.95) !important;
+  overflow-y: auto;
+}
+
+.weather-center-sheet.open {
+  transform: translate(-50%, -50%) scale(1) !important;
+}
+
+.w-section-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 12px 0 7px;
+}
+
+.w-forecast-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.w-forecast-row {
+  display: grid;
+  grid-template-columns: 56px 32px 38px 34px 1fr 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--pill-bg);
+  font-size: 0.82rem;
+}
+
+.w-f-day {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.w-f-icon {
+  font-size: 1.05rem;
+  text-align: center;
+}
+
+.w-f-pop {
+  font-size: 0.72rem;
+  color: #68b8ff;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-f-lo {
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.w-f-hi {
+  font-size: 0.80rem;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.w-bar-track {
+  position: relative;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(128, 136, 152, 0.22);
+  overflow: hidden;
+}
+
+.w-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #5da8ff, #f6b252);
+}
+
+.w-override-wrap {
+  margin-top: 6px;
+}
+
 /* Hide redundant mockup OSD labels when real Reolink camera (with its own burned-in OSD) is live */
 .reolink-stage.live-feed .reolink-osd-tr,
 .reolink-stage.live-feed .osd-brand,

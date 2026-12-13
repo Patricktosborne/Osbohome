@@ -54,7 +54,11 @@
     <div class="dock-tr-wrap">
       <div class="floating-dock dock-tr">
         <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Christmas Lights Menu" title="Christmas Tree, Fairy &amp; Outdoor Lights">
-          <span class="tile-icon">🎄</span>
+          <span class="tile-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2.2 6.8 9.2h2.6L5.2 15.2h3.1L4.2 20h6.6v2.2h2.4V20h6.6l-4.1-4.8h3.1l-4.2-6h2.6L12 2.2z"/>
+            </svg>
+          </span>
           <span class="tile-label" id="christmasLabel">Xmas</span>
         </button>
         <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
@@ -274,8 +278,8 @@
     </div>
   </section>
 
-  <!-- On-Demand Live Studio City Weather Sheet -->
-  <section class="floating-sheet" id="weatherSheet" aria-hidden="true">
+  <!-- Centered Live Studio City Weather, 7-Day Forecast & Weather Mode Sheet -->
+  <section class="floating-sheet weather-center-sheet" id="weatherSheet" aria-hidden="true">
     <div class="sheet-header">
       <div class="sheet-title-row">
         <span class="weather-hero-icon" id="wHeroIcon">🌤️</span>
@@ -284,7 +288,10 @@
           <p class="muted" id="wHeroDesc">Studio City, CA · Loading…</p>
         </div>
       </div>
-      <button class="close-btn" data-close aria-label="Close">✕</button>
+      <div class="sheet-header-right">
+        <button class="mini-btn" id="wOpenThermostatBtn" title="Open Thermostat &amp; Climate">🌡️ Thermostat</button>
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+      </div>
     </div>
 
     <div class="weather-stats">
@@ -294,6 +301,19 @@
       <div class="w-stat"><span class="muted">Wind</span><strong id="wWind">-- mph</strong></div>
       <div class="w-stat"><span class="muted">Sunrise</span><strong id="wSunrise">--:--</strong></div>
       <div class="w-stat"><span class="muted">Sunset</span><strong id="wSunset">--:--</strong></div>
+    </div>
+
+    <div class="w-section-title">7-Day Forecast</div>
+    <div class="w-forecast-list" id="wForecastList"></div>
+
+    <div class="w-override-wrap">
+      <span class="w-section-title">Sky / Weather Override</span>
+      <div class="seg-group" id="wOverrideGroup">
+        <button class="seg-btn active" data-weather-mode="live">Live</button>
+        <button class="seg-btn" data-weather-mode="clear">☀️ Clear</button>
+        <button class="seg-btn" data-weather-mode="cloudy">☁️ Cloudy</button>
+        <button class="seg-btn" data-weather-mode="rain">🌧️ Rain</button>
+      </div>
     </div>
   </section>
 

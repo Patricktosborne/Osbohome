@@ -493,7 +493,10 @@
         if (!silent) this.hooks.syncCameraUI();
       }
       if (this.map.cameraVehicle === eid) {
-        state.camera.vehicleDetected = ent.state === "on";
+        // Reolink binary_sensor.*_vehicle is a motion-triggered event (resets to "off" once parked).
+        // Keep the parked car visible; only mark active motion when "on".
+        state.camera.vehicleMotion = ent.state === "on";
+        if (ent.state === "on") state.camera.vehicleDetected = true;
         if (!silent) this.hooks.syncCameraUI();
       }
       if (this.map.christmas === eid) {
