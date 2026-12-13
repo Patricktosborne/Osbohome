@@ -100,6 +100,9 @@
   stored.map.sprinklers = stored.map.sprinklers || {};
   stored.map.speakers = stored.map.speakers || {};
   stored.map.luxSensors = stored.map.luxSensors || {};
+  stored.map.camera = stored.map.camera || "camera.front_yard_driveway_snapshots_fluent";
+  stored.map.cameraSpotlight = stored.map.cameraSpotlight || "light.front_yard_driveway_floodlight";
+  stored.map.cameraVehicle = stored.map.cameraVehicle || "binary_sensor.front_yard_driveway_vehicle";
 
   const bridge = {
     url: stored.url || "http://homeassistant.local",
@@ -511,50 +514,64 @@
     },
 
     camPollTimer: null,
+    camPollSeq: 0,
     camSnapshotMode: false,
 
     stopCameraPoll() {
+      this.camPollSeq++;
       if (this.camPollTimer) {
-        clearInterval(this.camPollTimer);
+        clearTimeout(this.camPollTimer);
         this.camPollTimer = null;
       }
     },
 
     updateLiveCameraImg(forceRefresh = false) {
       const img = document.getElementById("reolinkLiveImg");
+      const stage = document.getElementById("reolinkStage");
       const note = document.querySelector(".cam-stream-note");
       if (!img) return;
       const camEid = this.map.camera;
       const ent = camEid && this.entities[camEid];
       const pic = ent && ent.attributes && ent.attributes.entity_picture;
       if (this.status === "connected" && pic) {
-        const snapBase = `${this.url}${pic}`;
         const streamPath = pic.replace("/api/camera_proxy/", "/api/camera_proxy_stream/");
         const streamUrl = `${this.url}${streamPath}`;
-
         const isSnapshotEntity = camEid.toLowerCase().includes("snapshot");
 
         const startSnapshotPoll = () => {
           this.camSnapshotMode = true;
           this.stopCameraPoll();
+          const seq = this.camPollSeq;
+          const delayMs = isSnapshotEntity ? 3000 : 1500;
+
           const loadSnap = () => {
+            if (seq !== this.camPollSeq) return;
             if (!this.hooks || this.hooks.state.openSheet !== "camera") return;
             const curEnt = this.entities[camEid];
             const curPic = (curEnt && curEnt.attributes && curEnt.attributes.entity_picture) || pic;
             const urlBase = `${this.url}${curPic}`;
-            img.src = `${urlBase}${urlBase.includes("?") ? "&" : "?"}_t=${Date.now()}`;
-          };
-          img.onload = () => {
-            img.classList.add("active");
-            if (note) note.textContent = `Live feed · ${camEid} via Home Assistant`;
-          };
-          img.onerror = () => {
-            img.classList.remove("active");
-            if (note) note.textContent = `Camera feed unavailable (${camEid}) · Check Reolink in Home Assistant`;
+            const nextUrl = `${urlBase}${urlBase.includes("?") ? "&" : "?"}_t=${Date.now()}`;
+
+            // Preload off-DOM so slow battery camera wakes never abort in-flight requests or flicker
+            const loader = new Image();
+            loader.onload = () => {
+              if (seq !== this.camPollSeq) return;
+              img.src = nextUrl;
+              img.classList.add("active");
+              if (stage) stage.classList.add("live-feed");
+              if (note) note.textContent = `Live feed · ${camEid} via Home Assistant`;
+              this.camPollTimer = setTimeout(loadSnap, delayMs);
+            };
+            loader.onerror = () => {
+              if (seq !== this.camPollSeq) return;
+              if (!img.classList.contains("active")) {
+                if (note) note.textContent = `Waking camera (${camEid})…`;
+              }
+              this.camPollTimer = setTimeout(loadSnap, 4000);
+            };
+            loader.src = nextUrl;
           };
           loadSnap();
-          // Refresh every 3s for battery/snapshot cameras (gentle on Argus PT Ultra), 1.5s otherwise
-          this.camPollTimer = setInterval(loadSnap, isSnapshotEntity ? 3000 : 1500);
         };
 
         if (isSnapshotEntity || this.camSnapshotMode) {
@@ -572,11 +589,11 @@
             loaded = true;
             clearTimeout(stallTimer);
             img.classList.add("active");
+            if (stage) stage.classList.add("live-feed");
             if (note) note.textContent = `Live stream · ${camEid} via Home Assistant`;
           };
           img.onerror = () => {
             clearTimeout(stallTimer);
-            // MJPEG proxy_stream failed -> automatically fall back to live snapshot polling!
             startSnapshotPoll();
           };
           img.src = streamUrl;
@@ -584,6 +601,7 @@
       } else {
         this.stopCameraPoll();
         img.classList.remove("active");
+        if (stage) stage.classList.remove("live-feed");
         img.removeAttribute("src");
         img.dataset.src = "";
         if (note) note.textContent = "Mockup feed · Add Reolink in Home Assistant & link under Home → Home Assistant";

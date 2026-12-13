@@ -1661,6 +1661,13 @@ html[data-orientation="portrait"] .dock-bottom .squircle-tile.compact {
   display: block;
 }
 
+/* Hide redundant mockup OSD labels when real Reolink camera (with its own burned-in OSD) is live */
+.reolink-stage.live-feed .reolink-osd-tr,
+.reolink-stage.live-feed .osd-brand,
+.reolink-stage.live-feed .osd-meta {
+  display: none;
+}
+
 /* ==========================================================================
    Interactive Admin Mode Floating Bar
    ========================================================================== */
