@@ -1839,12 +1839,18 @@ function drawScene() {
           [156, 122, 232], // Evening violet
           [198, 130, 168], // Soft rose
         ];
-        const cyclePos = (nowSec * 0.075) % tvPalette.length;
+        const cyclePos = (nowSec * 0.14) % tvPalette.length;
         const cIdx0 = Math.floor(cyclePos);
         const cIdx1 = (cIdx0 + 1) % tvPalette.length;
         const cFrac = smoothstep(0, 1, cyclePos - cIdx0);
         const tvCol = mixRgb(tvPalette[cIdx0], tvPalette[cIdx1], cFrac);
-        const breathe = 0.88 + 0.08 * Math.sin(nowSec * 1.4) + 0.04 * Math.sin(nowSec * 3.1 + 0.9);
+        // Lively multi-frequency TV playback flicker (scene cuts + rapid brightness modulation)
+        const sceneCut = Math.sin(nowSec * 0.85) * Math.sin(nowSec * 2.3 + 0.7);
+        const rapidFlicker =
+          0.22 * Math.sin(nowSec * 5.8) +
+          0.14 * Math.sin(nowSec * 11.3 + 1.4) +
+          0.09 * Math.sin(nowSec * 17.7 + 2.6);
+        const breathe = clamp(0.74 + 0.24 * sceneCut + rapidFlicker, 0.32, 1.26);
         const tvGain = f.curBright * breathe * dayAtten;
 
         ctx.save();
@@ -1922,37 +1928,37 @@ function drawScene() {
       }
 
       if (f.kind === "fairy" && f.strand) {
-        // Delicate warm-white twinkling fairy-light strand (uses soft screen blend so it stays airy & never over-orange)
+        // Subtle, richly saturated twinkling fairy-light strand
         const [sx0, sy0, sx1, sy1, count, gx, gy] = f.strand;
-        const fCol = mixRgb([f.curR, f.curG, f.curB], [255, 242, 218], 0.48);
+        const fCol = richLightRgb(f.curR, f.curG, f.curB);
         const fgain = f.curBright * dayAtten;
 
         ctx.save();
         ctx.globalCompositeOperation = "screen";
 
-        // Soft radial glow radiating into the room from the fairy strand (no flat room wash)
+        // Soft saturated radial glow radiating into the room from the fairy strand
         const glowR = (f.pts[0] && f.pts[0][2]) ? f.pts[0][2] : 2.1;
         const fglow = ctx.createRadialGradient(gx, gy, 0.08, gx, gy, glowR);
-        fglow.addColorStop(0.00, rgba(fCol, 0.30 * fgain));
-        fglow.addColorStop(0.45, rgba(fCol, 0.12 * fgain));
+        fglow.addColorStop(0.00, rgba(fCol, 0.17 * fgain));
+        fglow.addColorStop(0.45, rgba(fCol, 0.065 * fgain));
         fglow.addColorStop(1.00, rgba(fCol, 0));
         ctx.fillStyle = fglow;
         ctx.beginPath(); ctx.arc(gx, gy, glowR, 0, Math.PI * 2); ctx.fill();
 
-        // Delicate twinkling fairy bulbs along the strand
+        // Delicate twinkling saturated fairy bulbs along the strand
         for (let i = 0; i < count; i++) {
           const t = count > 1 ? i / (count - 1) : 0.5;
           const bx = lerp(sx0, sx1, t);
           const by = lerp(sy0, sy1, t) + Math.sin(t * Math.PI * 3) * 0.04;
           const tw = 0.65 + 0.35 * Math.sin(nowSec * 4.0 + i * 1.37 + sx0);
-          const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.19);
-          bg.addColorStop(0, rgba(fCol, 0.62 * tw * f.curBright));
+          const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.16);
+          bg.addColorStop(0, rgba(fCol, 0.42 * tw * f.curBright));
           bg.addColorStop(1, rgba(fCol, 0));
           ctx.fillStyle = bg;
-          ctx.beginPath(); ctx.arc(bx, by, 0.19, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(bx, by, 0.16, 0, Math.PI * 2); ctx.fill();
 
-          ctx.fillStyle = rgba([255, 250, 236], 0.88 * tw * f.curBright);
-          ctx.beginPath(); ctx.arc(bx, by, 0.032, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = rgba(mixRgb(fCol, [255, 236, 190], 0.35), 0.72 * tw * f.curBright);
+          ctx.beginPath(); ctx.arc(bx, by, 0.030, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
         continue;
@@ -2267,11 +2273,11 @@ function drawScene() {
     const cg = state.christmasGlow;
     const tx = -0.78, ty = -0.58;
     const xmasCols = [
-      [255, 62, 78],   // Ruby Red
-      [48, 226, 118],  // Emerald Green
-      [255, 196, 52],  // Warm Gold
-      [64, 168, 255],  // Sapphire Blue
-      [226, 98, 255],  // Berry Magenta
+      [235, 16, 36],   // Deep Ruby Red
+      [14, 200, 68],   // Rich Emerald Green
+      [245, 162, 10],  // Deep Warm Gold
+      [18, 118, 248],  // Deep Sapphire Blue
+      [196, 26, 238],  // Rich Berry Magenta
     ];
 
     const lr = state.rooms.find(r => r.id === "Living_Room");
@@ -2280,20 +2286,19 @@ function drawScene() {
       const [lx0, ly0, lx1, ly1] = lr.rect;
       ctx.beginPath(); ctx.rect(lx0, ly0, lx1 - lx0, ly1 - ly0); ctx.clip();
 
-      // Multicolor directional glow lobes radiating from the Christmas tree (no flat room wash)
+      // Multicolor directional glow lobes radiating from the Christmas tree (richly saturated, lower brightness)
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
 
-      // Multicolor directional glow lobes radiating from the Christmas tree (Twinkly look!)
       for (let ci = 0; ci < xmasCols.length; ci++) {
         const ang = (ci / xmasCols.length) * Math.PI * 2 + nowSec * 0.28;
-        const ox = tx + Math.cos(ang) * 0.58;
-        const oy = ty + Math.sin(ang) * 0.58;
+        const ox = tx + Math.cos(ang) * 0.54;
+        const oy = ty + Math.sin(ang) * 0.54;
         const pulse = 0.78 + 0.22 * Math.sin(nowSec * 2.2 + ci * 1.4);
-        const cRad = 2.65;
+        const cRad = 2.15;
         const cgLobe = ctx.createRadialGradient(ox, oy, 0.06, ox, oy, cRad);
-        cgLobe.addColorStop(0.00, rgba(xmasCols[ci], 0.36 * pulse * cg * dayAtten));
-        cgLobe.addColorStop(0.45, rgba(xmasCols[ci], 0.14 * pulse * cg * dayAtten));
+        cgLobe.addColorStop(0.00, rgba(xmasCols[ci], 0.18 * pulse * cg * dayAtten));
+        cgLobe.addColorStop(0.45, rgba(xmasCols[ci], 0.07 * pulse * cg * dayAtten));
         cgLobe.addColorStop(1.00, rgba(xmasCols[ci], 0));
         ctx.fillStyle = cgLobe;
         ctx.beginPath(); ctx.arc(ox, oy, cRad, 0, Math.PI * 2); ctx.fill();
@@ -2335,23 +2340,23 @@ function drawScene() {
         const by = ty + Math.sin(ang) * ring;
         const col = xmasCols[i % xmasCols.length];
         const tw = 0.68 + 0.32 * Math.sin(nowSec * 3.4 + i * 1.37);
-        const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.24);
-        bg.addColorStop(0, rgba(col, 0.85 * tw * cg));
+        const bg = ctx.createRadialGradient(bx, by, 0.01, bx, by, 0.20);
+        bg.addColorStop(0, rgba(col, 0.56 * tw * cg));
         bg.addColorStop(1, rgba(col, 0));
         ctx.fillStyle = bg;
-        ctx.beginPath(); ctx.arc(bx, by, 0.24, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(bx, by, 0.20, 0, Math.PI * 2); ctx.fill();
 
-        ctx.fillStyle = rgba([255, 248, 232], 0.92 * tw * cg);
-        ctx.beginPath(); ctx.arc(bx, by, 0.042, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = rgba(mixRgb(col, [255, 246, 230], 0.32), 0.78 * tw * cg);
+        ctx.beginPath(); ctx.arc(bx, by, 0.038, 0, Math.PI * 2); ctx.fill();
       }
       // Glowing golden star topper
-      const starGlow = ctx.createRadialGradient(tx, ty, 0.01, tx, ty, 0.28);
-      starGlow.addColorStop(0, rgba([255, 236, 140], 0.95 * cg));
-      starGlow.addColorStop(1, rgba([255, 200, 80], 0));
+      const starGlow = ctx.createRadialGradient(tx, ty, 0.01, tx, ty, 0.23);
+      starGlow.addColorStop(0, rgba([255, 196, 48], 0.68 * cg));
+      starGlow.addColorStop(1, rgba([255, 160, 20], 0));
       ctx.fillStyle = starGlow;
-      ctx.beginPath(); ctx.arc(tx, ty, 0.28, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = rgba([255, 248, 205], 0.98 * cg);
-      ctx.beginPath(); ctx.arc(tx, ty, 0.068, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(tx, ty, 0.23, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgba([255, 224, 120], 0.84 * cg);
+      ctx.beginPath(); ctx.arc(tx, ty, 0.060, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
     ctx.restore();
