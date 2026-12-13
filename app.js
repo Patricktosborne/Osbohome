@@ -492,6 +492,7 @@ const audioSheet = document.getElementById("audioSheet");
 const homeSettingsSheet = document.getElementById("homeSettingsSheet");
 const sensorsSheet = document.getElementById("sensorsSheet");
 const cameraSheet = document.getElementById("cameraSheet");
+const haSheet = document.getElementById("haSheet");
 const cameraTileBtn = document.getElementById("cameraTileBtn");
 const cameraTileLabel = document.getElementById("cameraTileLabel");
 const reolinkCanvas = document.getElementById("reolinkCanvas");
@@ -2099,6 +2100,7 @@ function setRoomAllFixtures(room, on) {
   if (on && room.brightness < 0.15) room.brightness = 0.85;
   controllable.forEach(f => { f.on = on; });
   room.on = room.fixtures.some(f => f.on);
+  if (window.osbohomeHA) window.osbohomeHA.pushRoom(room);
 }
 
 function addFixtureToRoom(room, wx, wy) {
@@ -2348,6 +2350,7 @@ function setOpenSheet(which) {
   if (homeSettingsSheet) homeSettingsSheet.classList.toggle("open", which === "settings");
   if (sensorsSheet) sensorsSheet.classList.toggle("open", which === "sensors");
   if (cameraSheet) cameraSheet.classList.toggle("open", which === "camera");
+  if (haSheet) haSheet.classList.toggle("open", which === "ha");
   popoverScrim.classList.toggle("open", which !== null);
   popoverScrim.classList.toggle("room-focus", which === "room");
 
@@ -2468,6 +2471,7 @@ function renderFixtureList(room) {
         cb.addEventListener("change", () => {
           f.on = cb.checked;
           room.on = room.fixtures.some(fx => fx.on);
+          if (window.osbohomeHA) window.osbohomeHA.pushFixture(room, f, true);
           syncUI();
         });
       }
@@ -2508,6 +2512,7 @@ function renderFixtureList(room) {
         if (f.onOffOnly) {
           f.on = !f.on;
           room.on = room.fixtures.some(fx => fx.on);
+          if (window.osbohomeHA) window.osbohomeHA.pushFixture(room, f, true);
           syncUI();
           return;
         }
@@ -2519,6 +2524,7 @@ function renderFixtureList(room) {
         f.on = cb.checked;
         if (f.on && f.brightness < 0.15) f.brightness = 0.85;
         room.on = room.fixtures.some(fx => fx.on);
+        if (window.osbohomeHA) window.osbohomeHA.pushFixture(room, f, true);
         syncUI();
       });
     }
@@ -2631,6 +2637,7 @@ inspBrightness.addEventListener("input", () => {
   if (!fx) return;
   fx.brightness = Number(inspBrightness.value) / 100;
   fx.on = fx.brightness > 0.01;
+  if (window.osbohomeHA) window.osbohomeHA.pushFixture(getSelectedRoom(), fx, false);
   syncUI();
 });
 function updateColorFromHS() {
@@ -2640,6 +2647,7 @@ function updateColorFromHS() {
   const rgb = hexToRgb(fx.hex);
   fx.curR = rgb.r; fx.curG = rgb.g; fx.curB = rgb.b;
   if (!fx.on) { fx.on = true; if (fx.brightness < 0.15) fx.brightness = 0.85; }
+  if (window.osbohomeHA) window.osbohomeHA.pushFixture(getSelectedRoom(), fx, false);
   syncUI();
 }
 inspHue.addEventListener("input", updateColorFromHS);
@@ -2654,6 +2662,7 @@ document.getElementById("presetSwatches").addEventListener("click", (e) => {
   const rgb = hexToRgb(fx.hex);
   fx.curR = rgb.r; fx.curG = rgb.g; fx.curB = rgb.b;
   if (!fx.on) { fx.on = true; if (fx.brightness < 0.15) fx.brightness = 0.85; }
+  if (window.osbohomeHA) window.osbohomeHA.pushFixture(getSelectedRoom(), fx, true);
   syncUI();
 });
 
@@ -2749,6 +2758,7 @@ document.querySelectorAll(".scene-pill[data-scene]").forEach(btn => {
           }
         });
         r.on = r.fixtures.some(f => f.on);
+        if (window.osbohomeHA) window.osbohomeHA.pushRoom(r);
       } else {
         setRoomAllFixtures(r, false);
       }
@@ -2812,14 +2822,17 @@ const tempUpBtn = document.getElementById("tempUpBtn");
 const targetTempSlider = document.getElementById("targetTempSlider");
 if (tempDownBtn) tempDownBtn.addEventListener("click", () => {
   state.climate.targetTemp = clamp(state.climate.targetTemp - 1, 60, 82);
+  if (window.osbohomeHA) window.osbohomeHA.pushClimateTemp();
   syncClimateUI();
 });
 if (tempUpBtn) tempUpBtn.addEventListener("click", () => {
   state.climate.targetTemp = clamp(state.climate.targetTemp + 1, 60, 82);
+  if (window.osbohomeHA) window.osbohomeHA.pushClimateTemp();
   syncClimateUI();
 });
 if (targetTempSlider) targetTempSlider.addEventListener("input", () => {
   state.climate.targetTemp = Number(targetTempSlider.value);
+  if (window.osbohomeHA) window.osbohomeHA.pushClimateTemp();
   syncClimateUI();
 });
 document.querySelectorAll(".seg-btn[data-hvac-mode]").forEach(btn => {
@@ -2827,6 +2840,7 @@ document.querySelectorAll(".seg-btn[data-hvac-mode]").forEach(btn => {
     document.querySelectorAll(".seg-btn[data-hvac-mode]").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     state.climate.mode = btn.dataset.hvacMode;
+    if (window.osbohomeHA) window.osbohomeHA.pushClimateMode();
     syncClimateUI();
   });
 });
@@ -2835,6 +2849,7 @@ document.querySelectorAll(".seg-btn[data-fan-mode]").forEach(btn => {
     document.querySelectorAll(".seg-btn[data-fan-mode]").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     state.climate.fan = btn.dataset.fanMode;
+    if (window.osbohomeHA) window.osbohomeHA.pushClimateFan();
     syncClimateUI();
   });
 });
@@ -2880,6 +2895,7 @@ function syncSprinklersUI() {
     cb.addEventListener("change", () => {
       z.on = cb.checked;
       z.remainingSec = z.on ? z.defaultMin * 60 : 0;
+      if (window.osbohomeHA) window.osbohomeHA.pushSprinkler(z);
       syncSprinklersUI();
     });
     list.appendChild(row);
@@ -2889,11 +2905,17 @@ function syncSprinklersUI() {
 const runAllZonesBtn = document.getElementById("runAllZonesBtn");
 const stopAllZonesBtn = document.getElementById("stopAllZonesBtn");
 if (runAllZonesBtn) runAllZonesBtn.addEventListener("click", () => {
-  state.sprinklers.forEach(z => { z.on = true; z.remainingSec = z.defaultMin * 60; });
+  state.sprinklers.forEach(z => {
+    z.on = true; z.remainingSec = z.defaultMin * 60;
+    if (window.osbohomeHA) window.osbohomeHA.pushSprinkler(z);
+  });
   syncSprinklersUI();
 });
 if (stopAllZonesBtn) stopAllZonesBtn.addEventListener("click", () => {
-  state.sprinklers.forEach(z => { z.on = false; z.remainingSec = 0; });
+  state.sprinklers.forEach(z => {
+    z.on = false; z.remainingSec = 0;
+    if (window.osbohomeHA) window.osbohomeHA.pushSprinkler(z);
+  });
   syncSprinklersUI();
 });
 
@@ -2952,11 +2974,13 @@ function syncAudioUI() {
     `;
     card.querySelector('[data-act="play"]').addEventListener("click", () => {
       sp.playing = !sp.playing;
+      if (window.osbohomeHA) window.osbohomeHA.pushSpeaker(sp, "play");
       syncAudioUI();
     });
     card.querySelector('[data-act="next"]').addEventListener("click", () => {
       sp.trackIdx = (sp.trackIdx + 1) % sp.tracks.length;
       sp.playing = true;
+      if (window.osbohomeHA) window.osbohomeHA.pushSpeaker(sp, "next");
       syncAudioUI();
     });
     const volSlider = card.querySelector('input[type="range"]');
@@ -2964,6 +2988,7 @@ function syncAudioUI() {
     volSlider.addEventListener("input", () => {
       sp.volume = Number(volSlider.value);
       volText.textContent = `${sp.volume}%`;
+      if (window.osbohomeHA) window.osbohomeHA.pushSpeaker(sp, "volume");
     });
     list.appendChild(card);
   }
@@ -3096,6 +3121,7 @@ function syncHomeSettingsUI() {
   }
 }
 
+const openHaBtn = document.getElementById("openHaBtn");
 const openCameraBtn = document.getElementById("openCameraBtn");
 const openBhyveBtn = document.getElementById("openBhyveBtn");
 const openThermoBtn = document.getElementById("openThermoBtn");
@@ -3103,6 +3129,14 @@ const openAudioBtn = document.getElementById("openAudioBtn");
 const openSensorsBtn = document.getElementById("openSensorsBtn");
 const newPresetName = document.getElementById("newPresetName");
 const savePresetBtn = document.getElementById("savePresetBtn");
+if (openHaBtn) openHaBtn.addEventListener("click", () => {
+  if (window.osbohomeHA) {
+    window.osbohomeHA.checkHttpsWarning();
+    window.osbohomeHA.syncStatusUI();
+    if (window.osbohomeHA.status === "connected") window.osbohomeHA.renderMapper();
+  }
+  setOpenSheet("ha");
+});
 if (openCameraBtn) openCameraBtn.addEventListener("click", () => {
   syncCameraUI();
   setOpenSheet("camera");
@@ -3162,6 +3196,7 @@ function syncCameraUI() {
 if (camSpotlightBtn) {
   camSpotlightBtn.addEventListener("click", () => {
     state.camera.spotlightOn = !state.camera.spotlightOn;
+    if (window.osbohomeHA) window.osbohomeHA.pushCameraSpotlight();
     syncCameraUI();
     syncHomeSettingsUI();
   });
@@ -3538,6 +3573,17 @@ syncAudioUI();
 syncCameraUI();
 syncSensorsUI();
 syncHomeSettingsUI();
+if (window.osbohomeHA) {
+  window.osbohomeHA.init({
+    state,
+    syncUI,
+    syncClimateUI,
+    syncSprinklersUI,
+    syncAudioUI,
+    syncCameraUI,
+    syncSensorsUI,
+  });
+}
 tryLoadRepoConfig();
 fetchStudioCityWeather();
 setInterval(fetchStudioCityWeather, 15 * 60 * 1000);

@@ -343,6 +343,15 @@
     </div>
 
     <div class="home-systems-grid">
+      <button class="system-card ha-card" id="openHaBtn">
+        <span class="sys-icon">🏠</span>
+        <div class="sys-info">
+          <strong>Home Assistant</strong>
+          <span class="muted" id="sysHaSub">Not connected · Tap to link</span>
+        </div>
+        <span class="ha-status-dot" id="sysHaDot"></span>
+        <span class="sys-arrow">›</span>
+      </button>
       <button class="system-card" id="openCameraBtn">
         <span class="sys-icon">📹</span>
         <div class="sys-info">
@@ -416,6 +425,7 @@
 
     <div class="reolink-stage" id="reolinkStage">
       <canvas id="reolinkCanvas" width="640" height="360"></canvas>
+      <img id="reolinkLiveImg" class="reolink-live-img" alt="Reolink Front Yard live stream" />
       <div class="reolink-osd-tl">
         <span class="osd-live-pill"><span class="osd-rec-dot"></span>LIVE</span>
         <span class="osd-meta" id="camBitrateLabel">4K · 25fps · 4.1 Mbps</span>
@@ -455,6 +465,52 @@
     <p class="cam-stream-note">Mockup feed · Ready for Reolink RTSP / go2rtc / Home Assistant WebRTC</p>
   </section>
 
+  <!-- On-Demand Home Assistant Connection & Entity Mapper Sheet -->
+  <section class="floating-sheet ha-sheet" id="haSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div class="sheet-title-row">
+        <span class="ha-status-dot" id="haSheetDot"></span>
+        <div>
+          <h2>Home Assistant</h2>
+          <p class="muted" id="haStatusText">Not connected</p>
+        </div>
+      </div>
+      <div class="sheet-header-right">
+        <button class="mini-btn" id="haAutoMatchBtn" style="display:none;" title="Auto-match HA entities by name">✦ Auto-Match</button>
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+      </div>
+    </div>
+
+    <div class="ha-https-warn" id="haHttpsWarn" style="display:none;">
+      ⚠️ Browsers block <code>http://</code> Home Assistant connections from <code>https://</code> GitHub Pages. Open Osbohome via <code>http://localhost:8765</code> or host in HA <code>/config/www/osbohome/</code>, or use an <code>https://</code> HA URL.
+    </div>
+
+    <div class="ha-connect-box">
+      <div class="ha-field">
+        <label class="muted" for="haUrlInput">Home Assistant URL</label>
+        <input class="fixture-input" id="haUrlInput" type="url" placeholder="http://homeassistant.local:8123" value="http://homeassistant.local:8123" autocomplete="off" />
+      </div>
+      <div class="ha-field">
+        <label class="muted" for="haTokenInput">Long-Lived Access Token</label>
+        <input class="fixture-input" id="haTokenInput" type="password" placeholder="Paste token from HA Profile → Security" autocomplete="off" />
+      </div>
+      <div class="ha-connect-actions">
+        <button class="mini-btn accent-btn" id="haConnectBtn" style="flex:1;">Connect to Home Assistant</button>
+        <button class="mini-btn" id="haDisconnectBtn" style="display:none;">Disconnect</button>
+      </div>
+      <p class="ha-hint">Stored only in this browser's localStorage · Never sent anywhere except your HA server.</p>
+    </div>
+
+    <div class="ha-mapper-wrap" id="haMapperWrap" style="display:none;">
+      <div class="segmented ha-tabs" role="tablist" aria-label="Entity categories">
+        <button class="seg-btn active" data-ha-tab="lights">Lights</button>
+        <button class="seg-btn" data-ha-tab="climate">Climate</button>
+        <button class="seg-btn" data-ha-tab="systems">Cam &amp; More</button>
+      </div>
+      <div class="ha-map-list" id="haMapList"></div>
+    </div>
+  </section>
+
   <!-- On-Demand Room Light Sensors Sheet (Only way to change wall-switch-only lights) -->
   <section class="floating-sheet" id="sensorsSheet" aria-hidden="true">
     <div class="sheet-header">
@@ -468,6 +524,7 @@
     <div class="sensor-list" id="sensorList"></div>
   </section>
 
+  <script src="ha.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
