@@ -35,9 +35,9 @@
         climate: "",
         sprinklers: {},
         speakers: {},
-        camera: "",
-        cameraSpotlight: "",
-        cameraVehicle: "",
+        camera: "camera.front_yard_driveway_snapshots_fluent",
+        cameraSpotlight: "light.front_yard_driveway_floodlight",
+        cameraVehicle: "binary_sensor.front_yard_driveway_vehicle",
         christmas: "",
         luxSensors: {},
       },
@@ -88,9 +88,9 @@
       climate: (stored.map && stored.map.climate) || "",
       sprinklers: (stored.map && stored.map.sprinklers) || {},
       speakers: (stored.map && stored.map.speakers) || {},
-      camera: (stored.map && stored.map.camera) || "",
-      cameraSpotlight: (stored.map && stored.map.cameraSpotlight) || "",
-      cameraVehicle: (stored.map && stored.map.cameraVehicle) || "",
+      camera: (stored.map && stored.map.camera) || "camera.front_yard_driveway_snapshots_fluent",
+      cameraSpotlight: (stored.map && stored.map.cameraSpotlight) || "light.front_yard_driveway_floodlight",
+      cameraVehicle: (stored.map && stored.map.cameraVehicle) || "binary_sensor.front_yard_driveway_vehicle",
       christmas: (stored.map && stored.map.christmas) || "",
       luxSensors: (stored.map && stored.map.luxSensors) || {},
     };
@@ -532,12 +532,17 @@
         const streamPath = pic.replace("/api/camera_proxy/", "/api/camera_proxy_stream/");
         const streamUrl = `${this.url}${streamPath}`;
 
+        const isSnapshotEntity = camEid.toLowerCase().includes("snapshot");
+
         const startSnapshotPoll = () => {
           this.camSnapshotMode = true;
           this.stopCameraPoll();
           const loadSnap = () => {
             if (!this.hooks || this.hooks.state.openSheet !== "camera") return;
-            img.src = `${snapBase}${snapBase.includes("?") ? "&" : "?"}_t=${Date.now()}`;
+            const curEnt = this.entities[camEid];
+            const curPic = (curEnt && curEnt.attributes && curEnt.attributes.entity_picture) || pic;
+            const urlBase = `${this.url}${curPic}`;
+            img.src = `${urlBase}${urlBase.includes("?") ? "&" : "?"}_t=${Date.now()}`;
           };
           img.onload = () => {
             img.classList.add("active");
@@ -545,24 +550,32 @@
           };
           img.onerror = () => {
             img.classList.remove("active");
-            if (note) note.textContent = `Camera stream unavailable (${camEid}) · Check Reolink in Home Assistant`;
+            if (note) note.textContent = `Camera feed unavailable (${camEid}) · Check Reolink in Home Assistant`;
           };
           loadSnap();
-          this.camPollTimer = setInterval(loadSnap, 1500);
+          // Refresh every 3s for battery/snapshot cameras (gentle on Argus PT Ultra), 1.5s otherwise
+          this.camPollTimer = setInterval(loadSnap, isSnapshotEntity ? 3000 : 1500);
         };
 
-        if (this.camSnapshotMode) {
+        if (isSnapshotEntity || this.camSnapshotMode) {
           startSnapshotPoll();
           return;
         }
 
         if (forceRefresh || img.dataset.src !== streamUrl) {
           img.dataset.src = streamUrl;
+          let loaded = false;
+          const stallTimer = setTimeout(() => {
+            if (!loaded) startSnapshotPoll();
+          }, 3500);
           img.onload = () => {
+            loaded = true;
+            clearTimeout(stallTimer);
             img.classList.add("active");
             if (note) note.textContent = `Live stream · ${camEid} via Home Assistant`;
           };
           img.onerror = () => {
+            clearTimeout(stallTimer);
             // MJPEG proxy_stream failed -> automatically fall back to live snapshot polling!
             startSnapshotPoll();
           };
