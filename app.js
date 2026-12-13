@@ -1365,27 +1365,27 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Top-Down SUV Icon parked inside the Garage
+  // Top-Down SUV parked on the Driveway (just outside the garage door, clear of the bottom-left clock)
   {
-    const sx = -3.15, sy = -4.15;
-    const sw = 4.20, sh = 1.92;
+    const sx = -9.15, sy = -3.45;
+    const sw = 4.15, sh = 1.90;
     ctx.save();
     ctx.translate(sx, sy);
 
     // Soft under-car shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
     drawRoundedRect(ctx, -sw * 0.5 + 0.08, -sh * 0.5 - 0.10, sw + 0.14, sh + 0.14, 0.44);
     ctx.fill();
 
-    // Side mirrors
+    // Side mirrors (facing East / Right toward garage)
     ctx.fillStyle = rgba(mixRgb([42, 56, 84], [116, 112, 106], dayFac), 1);
-    drawRoundedRect(ctx, -0.78,  sh * 0.5 - 0.04, 0.28, 0.20, 0.06); ctx.fill();
-    drawRoundedRect(ctx, -0.78, -sh * 0.5 - 0.16, 0.28, 0.20, 0.06); ctx.fill();
+    drawRoundedRect(ctx, 0.50,  sh * 0.5 - 0.04, 0.28, 0.20, 0.06); ctx.fill();
+    drawRoundedRect(ctx, 0.50, -sh * 0.5 - 0.16, 0.28, 0.20, 0.06); ctx.fill();
 
-    // SUV body shell (facing West / Left toward garage door)
+    // SUV body shell
     const bodyG = ctx.createLinearGradient(-sw * 0.5, -sh * 0.5, sw * 0.5, sh * 0.5);
-    bodyG.addColorStop(0, rgba(mixRgb([52, 68, 98], [134, 130, 124], dayFac), 1));
-    bodyG.addColorStop(1, rgba(mixRgb([38, 50, 74], [108, 104, 98], dayFac), 1));
+    bodyG.addColorStop(0, rgba(mixRgb([38, 50, 74], [108, 104, 98], dayFac), 1));
+    bodyG.addColorStop(1, rgba(mixRgb([52, 68, 98], [134, 130, 124], dayFac), 1));
     ctx.fillStyle = bodyG;
     ctx.strokeStyle = rgba(mixRgb([88, 110, 148], [68, 62, 54], dayFac), 0.72);
     ctx.lineWidth = 0.045;
@@ -1393,32 +1393,136 @@ function drawScene() {
     ctx.fill();
     ctx.stroke();
 
-    // Windshield (front = left side) & Rear window (right side)
+    // Windshield (front = right side) & Rear window (left side)
     ctx.fillStyle = rgba(mixRgb([18, 28, 46], [56, 66, 78], dayFac), 0.90);
-    drawRoundedRect(ctx, -1.02, -sh * 0.38, 0.64, sh * 0.76, 0.16); ctx.fill(); // Windshield
-    drawRoundedRect(ctx,  1.26, -sh * 0.35, 0.46, sh * 0.70, 0.14); ctx.fill(); // Rear glass
+    drawRoundedRect(ctx,  0.38, -sh * 0.38, 0.64, sh * 0.76, 0.16); ctx.fill(); // Windshield
+    drawRoundedRect(ctx, -1.72, -sh * 0.35, 0.46, sh * 0.70, 0.14); ctx.fill(); // Rear glass
 
     // Roof + panoramic glass moonroof + roof rails
     ctx.fillStyle = rgba(mixRgb([44, 58, 86], [120, 116, 110], dayFac), 0.96);
-    drawRoundedRect(ctx, -0.44, -sh * 0.34, 1.72, sh * 0.68, 0.16); ctx.fill();
+    drawRoundedRect(ctx, -1.28, -sh * 0.34, 1.72, sh * 0.68, 0.16); ctx.fill();
     ctx.fillStyle = rgba(mixRgb([22, 34, 56], [66, 76, 88], dayFac), 0.75);
-    drawRoundedRect(ctx, -0.18, -sh * 0.24, 0.96, sh * 0.48, 0.10); ctx.fill();
+    drawRoundedRect(ctx, -0.78, -sh * 0.24, 0.96, sh * 0.48, 0.10); ctx.fill();
 
     ctx.strokeStyle = rgba(mixRgb([96, 118, 152], [178, 174, 168], dayFac), 0.55);
     ctx.lineWidth = 0.035;
     ctx.beginPath();
-    ctx.moveTo(-0.36,  sh * 0.31); ctx.lineTo(1.22,  sh * 0.31);
-    ctx.moveTo(-0.36, -sh * 0.31); ctx.lineTo(1.22, -sh * 0.31);
+    ctx.moveTo(-1.22,  sh * 0.31); ctx.lineTo(0.36,  sh * 0.31);
+    ctx.moveTo(-1.22, -sh * 0.31); ctx.lineTo(0.36, -sh * 0.31);
     ctx.stroke();
 
-    // Subtle headlights (left) & taillights (right)
+    // Subtle headlights (right) & taillights (left)
     ctx.fillStyle = rgba([220, 236, 255], 0.52);
-    drawRoundedRect(ctx, -sw * 0.5 + 0.03,  sh * 0.22, 0.12, 0.36, 0.05); ctx.fill();
-    drawRoundedRect(ctx, -sw * 0.5 + 0.03, -sh * 0.22 - 0.36, 0.12, 0.36, 0.05); ctx.fill();
+    drawRoundedRect(ctx,  sw * 0.5 - 0.15,  sh * 0.22, 0.12, 0.36, 0.05); ctx.fill();
+    drawRoundedRect(ctx,  sw * 0.5 - 0.15, -sh * 0.22 - 0.36, 0.12, 0.36, 0.05); ctx.fill();
     ctx.fillStyle = rgba([215, 72, 72], 0.55);
-    drawRoundedRect(ctx,  sw * 0.5 - 0.14,  sh * 0.22, 0.11, 0.34, 0.04); ctx.fill();
-    drawRoundedRect(ctx,  sw * 0.5 - 0.14, -sh * 0.22 - 0.34, 0.11, 0.34, 0.04); ctx.fill();
+    drawRoundedRect(ctx, -sw * 0.5 + 0.03,  sh * 0.22, 0.11, 0.34, 0.04); ctx.fill();
+    drawRoundedRect(ctx, -sw * 0.5 + 0.03, -sh * 0.22 - 0.34, 0.11, 0.34, 0.04); ctx.fill();
     ctx.restore();
+  }
+
+  // Garage Contents: 2 Motorcycles, 1 Large Trike, and Storage Boxes
+  {
+    const drawMotorcycle = (mx, my, tankRgb) => {
+      ctx.save();
+      ctx.translate(mx, my);
+      // Drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.30)";
+      drawRoundedRect(ctx, -1.12, -0.34, 2.28, 0.62, 0.24); ctx.fill();
+      // Front & rear tires (facing left / West toward garage door)
+      ctx.fillStyle = "rgba(16, 20, 28, 0.96)";
+      drawRoundedRect(ctx, -1.14, -0.11, 0.54, 0.22, 0.09); ctx.fill(); // Front tire
+      drawRoundedRect(ctx,  0.54, -0.14, 0.58, 0.28, 0.10); ctx.fill(); // Rear tire
+      // Exhaust pipe
+      ctx.strokeStyle = rgba(mixRgb([124, 134, 152], [178, 174, 168], dayFac), 0.72);
+      ctx.lineWidth = 0.055;
+      ctx.beginPath(); ctx.moveTo(-0.05, -0.22); ctx.lineTo(0.86, -0.22); ctx.stroke();
+      // Frame & Saddle seat
+      ctx.fillStyle = rgba(mixRgb([34, 42, 58], [62, 58, 54], dayFac), 0.96);
+      drawRoundedRect(ctx, -0.58, -0.18, 1.30, 0.36, 0.14); ctx.fill();
+      // Fuel tank
+      ctx.fillStyle = rgba(tankRgb, 0.94);
+      ctx.strokeStyle = rgba(furnEdge, 0.65); ctx.lineWidth = 0.035;
+      drawRoundedRect(ctx, -0.52, -0.22, 0.56, 0.44, 0.18); ctx.fill(); ctx.stroke();
+      // Handlebars & grips
+      ctx.strokeStyle = rgba(mixRgb([140, 154, 176], [190, 186, 178], dayFac), 0.88);
+      ctx.lineWidth = 0.065; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-0.74, -0.44); ctx.quadraticCurveTo(-0.84, 0, -0.74, 0.44);
+      ctx.stroke();
+      // Headlight
+      ctx.fillStyle = "rgba(232, 242, 255, 0.72)";
+      ctx.beginPath(); ctx.arc(-0.92, 0, 0.09, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    };
+
+    // Motorcycle #1 (upper garage bay) & Motorcycle #2 (middle garage bay)
+    drawMotorcycle(-3.55, -2.25, mixRgb([96, 54, 58], [156, 74, 66], dayFac));
+    drawMotorcycle(-3.55, -3.95, mixRgb([56, 78, 114], [92, 122, 154], dayFac));
+
+    // Large Trike (lower garage bay — wide dual rear wheels, cruiser trunk & handlebars)
+    {
+      const tx = -3.35, ty = -5.75;
+      ctx.save();
+      ctx.translate(tx, ty);
+      // Drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+      drawRoundedRect(ctx, -1.32, -0.78, 2.74, 1.48, 0.34); ctx.fill();
+      // Single front tire (left) + Dual wide rear tires (right)
+      ctx.fillStyle = "rgba(16, 20, 28, 0.96)";
+      drawRoundedRect(ctx, -1.36, -0.14, 0.58, 0.28, 0.10); ctx.fill(); // Front tire
+      drawRoundedRect(ctx,  0.48,  0.42, 0.68, 0.30, 0.10); ctx.fill(); // Rear top tire
+      drawRoundedRect(ctx,  0.48, -0.72, 0.68, 0.30, 0.10); ctx.fill(); // Rear bottom tire
+      // Wide rear fenders & trike rear trunk body
+      ctx.fillStyle = rgba(mixRgb([58, 68, 88], [118, 112, 104], dayFac), 0.96);
+      ctx.strokeStyle = rgba(furnEdge, 0.68); ctx.lineWidth = 0.04;
+      drawRoundedRect(ctx, 0.24, -0.66, 0.98, 1.32, 0.24); ctx.fill(); ctx.stroke();
+      // Cruiser front fairing / tank & dual-rider saddle
+      ctx.fillStyle = rgba(mixRgb([42, 50, 68], [86, 80, 74], dayFac), 0.96);
+      drawRoundedRect(ctx, -0.62, -0.26, 1.15, 0.52, 0.18); ctx.fill();
+      ctx.fillStyle = rgba(mixRgb([78, 92, 118], [142, 134, 124], dayFac), 0.95);
+      drawRoundedRect(ctx, -0.72, -0.28, 0.60, 0.56, 0.20); ctx.fill(); ctx.stroke();
+      // Wide cruiser handlebars
+      ctx.strokeStyle = rgba(mixRgb([146, 160, 182], [198, 194, 186], dayFac), 0.90);
+      ctx.lineWidth = 0.075; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-0.88, -0.54); ctx.quadraticCurveTo(-1.02, 0, -0.88, 0.54);
+      ctx.stroke();
+      // Headlight & dual taillights
+      ctx.fillStyle = "rgba(232, 242, 255, 0.76)";
+      ctx.beginPath(); ctx.arc(-1.10, 0, 0.11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(218, 72, 72, 0.65)";
+      ctx.fillRect(1.16,  0.34, 0.07, 0.24);
+      ctx.fillRect(1.16, -0.58, 0.07, 0.24);
+      ctx.restore();
+    }
+
+    // Garage Storage Boxes (neatly stacked along the east wall & corners)
+    const boxes = [
+      [-1.08, -2.20, 0.82, 0.72],
+      [-0.98, -3.02, 0.72, 0.66],
+      [-1.12, -3.76, 0.86, 0.64],
+      [-0.96, -4.55, 0.70, 0.70],
+      [-1.14, -5.42, 0.88, 0.76],
+      [-5.96, -2.05, 0.64, 0.70],
+      [-5.96, -6.82, 0.74, 0.62],
+    ];
+    for (const [bx, by, bw, bh] of boxes) {
+      ctx.save();
+      ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+      drawRoundedRect(ctx, bx + 0.04, by - 0.04, bw + 0.04, bh + 0.04, 0.05); ctx.fill();
+      ctx.fillStyle = rgba(mixRgb([68, 58, 48], [156, 128, 94], dayFac), 0.94);
+      ctx.strokeStyle = rgba(mixRgb([38, 32, 28], [98, 78, 56], dayFac), 0.75);
+      ctx.lineWidth = 0.035;
+      drawRoundedRect(ctx, bx, by, bw, bh, 0.05); ctx.fill(); ctx.stroke();
+      // Cardboard center tape seam
+      ctx.strokeStyle = rgba(mixRgb([96, 82, 66], [188, 160, 124], dayFac), 0.55);
+      ctx.lineWidth = 0.06;
+      ctx.beginPath();
+      ctx.moveTo(bx + 0.06, by + bh * 0.5); ctx.lineTo(bx + bw - 0.06, by + bh * 0.5);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // Per-Fixture High-Impact Filmic Interior Lighting (brighter, smooth screen roll-off)
