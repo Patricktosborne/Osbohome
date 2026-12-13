@@ -10,6 +10,7 @@ const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
 const STORAGE_KEY = "osbohome_latest_config_v10";
 const PREV_STORAGE_KEY = "osbohome_latest_config_v9";
+const LAYOUT_STORAGE_KEY = "osbohome_layout_v1";
 const PRESETS_KEY = "osbohome_saved_presets_v1";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
@@ -153,7 +154,7 @@ const DEFAULT_ROOM_DEFS = [
     id: "Front_Porch", label: "Front Yard", interior: false,
     rect: [-13.20, -1.40, -6.15, 7.50],
     fixtures: [
-      { id: "lantern",           name: "Porch Carriage Lantern",                                         pts: [[-7.15, -0.15, 3.0]], on: true },
+      { id: "lantern",           name: "Porch Carriage Lantern",                                                  pts: [[-7.15, -0.15, 3.0]], hex: "#ff4a1c", on: true },
       { id: "front_spot_1",      name: "Front Yard Spot 1",      haEntity: "light.front_yard_front_yard_spot_1",  pts: [[-9.45,  0.85, 3.2]], on: true },
       { id: "front_spot_2",      name: "Front Yard Spot 2",      haEntity: "light.front_yard_front_yard_spot_2",  pts: [[-11.20, 1.45, 3.2]], on: true },
       { id: "house_front_spot2", name: "House Front Spot 2",     haEntity: "light.front_yard_house_front_spot_2", pts: [[-12.35, 3.45, 3.2]], on: true },
@@ -252,6 +253,68 @@ const FURNITURE = [
   { room: "Bedroom_3", x: 6.75, y: -2.45, w: 0.42, h: 1.25, r: 0.05, z: 0.90 },
 ];
 
+const SCENE_PROPS = {
+  suv: { x: -9.15, y: -3.45 },
+  motos: [{ x: -3.55, y: -2.15 }, { x: -3.55, y: -3.65 }],
+  trike: { x: -3.40, y: -5.20 },
+  eucalyptus: { x: -10.75, y: 1.35 },
+  drumSet: { x: 2.76, y: 4.30 },
+  diningTable: { x: 1.70, y: -3.50 },
+  washerDryer: [
+    { x: 7.42, y: -3.16, w: 0.68, h: 0.68 },
+    { x: 8.18, y: -3.16, w: 0.68, h: 0.68 },
+  ],
+  boxes: [
+    [-5.85, -6.92, 0.78, 0.64],
+    [-4.98, -6.92, 0.82, 0.66],
+    [-4.06, -6.92, 0.74, 0.60],
+    [-3.18, -6.92, 0.86, 0.64],
+    [-2.18, -6.92, 0.80, 0.68],
+    [-1.26, -6.92, 0.96, 0.76],
+    [-1.12, -6.08, 0.86, 0.72],
+    [-1.04, -5.28, 0.78, 0.66],
+  ],
+};
+
+function hydrateLayoutProps() {
+  try {
+    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved.suv) Object.assign(SCENE_PROPS.suv, saved.suv);
+    if (Array.isArray(saved.motos)) saved.motos.forEach((m, i) => { if (SCENE_PROPS.motos[i]) Object.assign(SCENE_PROPS.motos[i], m); });
+    if (saved.trike) Object.assign(SCENE_PROPS.trike, saved.trike);
+    if (saved.eucalyptus) Object.assign(SCENE_PROPS.eucalyptus, saved.eucalyptus);
+    if (saved.drumSet) Object.assign(SCENE_PROPS.drumSet, saved.drumSet);
+    if (saved.diningTable) Object.assign(SCENE_PROPS.diningTable, saved.diningTable);
+    if (Array.isArray(saved.washerDryer)) saved.washerDryer.forEach((w, i) => { if (SCENE_PROPS.washerDryer[i]) Object.assign(SCENE_PROPS.washerDryer[i], w); });
+    if (Array.isArray(saved.boxes)) saved.boxes.forEach((b, i) => { if (SCENE_PROPS.boxes[i]) { SCENE_PROPS.boxes[i][0] = b[0]; SCENE_PROPS.boxes[i][1] = b[1]; } });
+    if (Array.isArray(saved.furniture)) saved.furniture.forEach((f, i) => { if (FURNITURE[i]) { FURNITURE[i].x = f.x; FURNITURE[i].y = f.y; } });
+    if (saved.camera && typeof state !== "undefined" && state.camera) {
+      if (typeof saved.camera.x === "number") state.camera.x = saved.camera.x;
+      if (typeof saved.camera.y === "number") state.camera.y = saved.camera.y;
+      if (typeof saved.camera.angleRad === "number") state.camera.angleRad = saved.camera.angleRad;
+    }
+  } catch {}
+}
+
+function saveLayoutProps() {
+  try {
+    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify({
+      suv: SCENE_PROPS.suv,
+      motos: SCENE_PROPS.motos,
+      trike: SCENE_PROPS.trike,
+      eucalyptus: SCENE_PROPS.eucalyptus,
+      drumSet: SCENE_PROPS.drumSet,
+      diningTable: SCENE_PROPS.diningTable,
+      washerDryer: SCENE_PROPS.washerDryer.map(w => ({ x: w.x, y: w.y })),
+      boxes: SCENE_PROPS.boxes.map(b => [b[0], b[1]]),
+      furniture: FURNITURE.map(f => ({ x: f.x, y: f.y })),
+      camera: { x: state.camera.x, y: state.camera.y, angleRad: state.camera.angleRad },
+    }));
+  } catch {}
+}
+
 function getStudioCityNowHour() {
   try {
     const parts = new Intl.DateTimeFormat("en-US", {
@@ -306,11 +369,38 @@ function hydrateRooms(defs) {
     }
   } catch {}
 
-  // Skip stale v8 fixture layouts so all newly placed Hue lights & rooms load cleanly
-  const freshIds = new Set(defs.map(d => d.id));
+  // Preserve user's moved light positions (pts) & heights (z) when migrating from v9 -> v10!
   return defs.map(def => {
-    const ov = (saved && !(migratedFromV6 && freshIds.has(def.id))) ? saved[def.id] : null;
-    const srcFixtures = (ov && Array.isArray(ov.fixtures)) ? ov.fixtures : def.fixtures;
+    const ov = saved ? saved[def.id] : null;
+    let srcFixtures = def.fixtures;
+    if (ov && Array.isArray(ov.fixtures)) {
+      if (!migratedFromV6) {
+        srcFixtures = ov.fixtures;
+      } else {
+        // Merge saved Admin Mode positions & heights onto fresh v10 defaults
+        const byId = new Map(ov.fixtures.map(fx => [fx.id, fx]));
+        srcFixtures = def.fixtures.map(df => {
+          const prev = byId.get(df.id);
+          if (!prev) return df;
+          const isString = df.kind === "string_lights" || df.kind === "fairy" || df.kind === "colorful_strings";
+          return {
+            ...df,
+            name: prev.name || df.name,
+            pts: Array.isArray(prev.pts) ? prev.pts : df.pts,
+            z: typeof prev.z === "number" ? prev.z : df.z,
+            on: isString ? false : !!prev.on,
+            hex: df.id === "lantern" ? (df.hex || "#ff4a1c") : (prev.hex || df.hex),
+            brightness: typeof prev.brightness === "number" ? prev.brightness : df.brightness,
+          };
+        });
+        // Keep any custom lights added by user in Admin Mode
+        for (const prev of ov.fixtures) {
+          if (prev.id && prev.id.startsWith("custom_") && !def.fixtures.some(df => df.id === prev.id)) {
+            srcFixtures.push(prev);
+          }
+        }
+      }
+    }
     const hex = (ov && ov.hex) ? ov.hex : def.hex;
     const brightness = (ov && typeof ov.brightness === "number") ? ov.brightness : def.brightness;
     const rgb = hexToRgb(hex);
@@ -562,6 +652,7 @@ const adminHeightVal = document.getElementById("adminHeightVal");
 const adminRadiusSlider = document.getElementById("adminRadiusSlider");
 const adminRadiusVal = document.getElementById("adminRadiusVal");
 const adminAddBtn = document.getElementById("adminAddBtn");
+const adminCopyBtn = document.getElementById("adminCopyBtn");
 const adminToggleOnBtn = document.getElementById("adminToggleOnBtn");
 const adminDeleteBtn = document.getElementById("adminDeleteBtn");
 const adminDoneBtn = document.getElementById("adminDoneBtn");
@@ -1448,16 +1539,13 @@ function drawScene() {
   };
   for (let a = 0; a < 4; a++) {
     const ang = a * Math.PI / 2 + Math.PI / 4;
-    drawRoundFurn(1.70 + Math.cos(ang) * 1.05, -3.50 + Math.sin(ang) * 1.05, 0.24);
+    drawRoundFurn(SCENE_PROPS.diningTable.x + Math.cos(ang) * 1.05, SCENE_PROPS.diningTable.y + Math.sin(ang) * 1.05, 0.24);
   }
-  drawRoundFurn(1.70, -3.50, 0.82);
+  drawRoundFurn(SCENE_PROPS.diningTable.x, SCENE_PROPS.diningTable.y, 0.82);
 
-  // Washer & Dryer in upper-right Kitchen / Laundry alcove (below Bathroom 2: x: 7.42..8.92, y: -3.14..-2.46)
+  // Washer & Dryer in upper-right Kitchen / Laundry alcove (below Bathroom 2)
   {
-    const wdUnits = [
-      { x: 7.42, y: -3.16, w: 0.68, h: 0.68 }, // Washer
-      { x: 8.18, y: -3.16, w: 0.68, h: 0.68 }, // Dryer
-    ];
+    const wdUnits = SCENE_PROPS.washerDryer;
     for (const u of wdUnits) {
       ctx.save();
       ctx.fillStyle = "rgba(0,0,0,0.22)";
@@ -1493,9 +1581,9 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Boys Room Drum Set in the bottom-right corner (x: 2.75, y: 4.30)
+  // Boys Room Drum Set in the bottom-right corner
   {
-    const dx = 2.76, dy = 4.30;
+    const dx = SCENE_PROPS.drumSet.x, dy = SCENE_PROPS.drumSet.y;
     ctx.save();
     // Bass drum
     ctx.fillStyle = rgba(mixRgb([42, 56, 84], [124, 112, 98], dayFac), 0.95);
@@ -1531,9 +1619,9 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Top-Down SUV parked on the Driveway (just outside the garage door, clear of the bottom-left clock)
+  // Top-Down SUV parked on the Driveway
   {
-    const sx = -9.15, sy = -3.45;
+    const sx = SCENE_PROPS.suv.x, sy = SCENE_PROPS.suv.y;
     const sw = 4.15, sh = 1.90;
     ctx.save();
     ctx.translate(sx, sy);
@@ -1628,12 +1716,12 @@ function drawScene() {
     };
 
     // Motorcycle #1 (upper) & Motorcycle #2 (middle)
-    drawMotorcycle(-3.55, -2.15);
-    drawMotorcycle(-3.55, -3.65);
+    drawMotorcycle(SCENE_PROPS.motos[0].x, SCENE_PROPS.motos[0].y);
+    drawMotorcycle(SCENE_PROPS.motos[1].x, SCENE_PROPS.motos[1].y);
 
     // Large Trike (neutral monochrome)
     {
-      const tx = -3.40, ty = -5.20;
+      const tx = SCENE_PROPS.trike.x, ty = SCENE_PROPS.trike.y;
       ctx.save();
       ctx.translate(tx, ty);
       ctx.fillStyle = "rgba(0, 0, 0, 0.30)";
@@ -1659,17 +1747,8 @@ function drawScene() {
       ctx.restore();
     }
 
-    // Garage Storage Boxes (neutral monochrome, along bottom wall & bottom-right corner)
-    const boxes = [
-      [-5.85, -6.92, 0.78, 0.64],
-      [-4.98, -6.92, 0.82, 0.66],
-      [-4.06, -6.92, 0.74, 0.60],
-      [-3.18, -6.92, 0.86, 0.64],
-      [-2.18, -6.92, 0.80, 0.68],
-      [-1.26, -6.92, 0.96, 0.76],
-      [-1.12, -6.08, 0.86, 0.72],
-      [-1.04, -5.28, 0.78, 0.66],
-    ];
+    // Garage Storage Boxes (neutral monochrome, draggable in Admin Mode)
+    const boxes = SCENE_PROPS.boxes;
     for (const [bx, by, bw, bh] of boxes) {
       ctx.save();
       ctx.fillStyle = "rgba(0, 0, 0, 0.20)";
@@ -2168,9 +2247,9 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Front Yard Vector Eucalyptus Tree (around [-10.75, 1.35], surrounded by the 4 front yard spots)
+  // Front Yard Vector Eucalyptus Tree
   {
-    const ex = -10.75, ey = 1.35;
+    const ex = SCENE_PROPS.eucalyptus.x, ey = SCENE_PROPS.eucalyptus.y;
     const frontRoom = state.rooms.find(r => r.id === "Front_Porch");
     const frontLit = frontRoom ? frontRoom.curBright : 0;
     ctx.save();
@@ -2619,9 +2698,10 @@ function addFixtureToRoom(room, wx, wy) {
   return room.fixtures.length - 1;
 }
 
-// Drag-to-move existing lights in Edit Mode & Full-Floorplan Admin Mode (supports touch & mouse!)
-const dragState = { active: false, roomId: null, fixIdx: -1, ptIdx: -1, moved: false };
+// Drag-to-move lights, vehicles, furniture, and security camera in Edit/Admin Mode!
+const dragState = { active: false, kind: "light", roomId: null, fixIdx: -1, ptIdx: -1, itemIdx: -1, offX: 0, offY: 0, moved: false };
 let suppressNextClick = false;
+let adminPropSel = null; // { kind: "camera" | "suv" | "moto" | "trike" | "eucalyptus" | "drumSet" | "diningTable" | "washerDryer" | "box" | "furniture", idx: 0, label: "" }
 
 function getAdminSelected() {
   if (!state.adminSel) return null;
@@ -2635,13 +2715,15 @@ function getAdminSelected() {
 function syncAdminBar() {
   if (!adminBar) return;
   const sel = getAdminSelected();
+  const hLabel = adminHeightSlider && adminHeightSlider.previousElementSibling ? adminHeightSlider.previousElementSibling.querySelector("span") : null;
   if (adminAddBtn) adminAddBtn.classList.toggle("active", state.adminAdding);
   if (sel) {
     const zVal = typeof sel.fx.z === "number" ? sel.fx.z : 2.4;
     const radVal = sel.fx.pts[sel.ptIdx][2] || 3.0;
-    if (adminLightName) { adminLightName.disabled = false; adminLightName.value = sel.fx.name; }
-    if (adminHeightSlider) { adminHeightSlider.disabled = false; adminHeightSlider.value = zVal.toFixed(2); }
+    if (hLabel) hLabel.textContent = "Height (Z)";
+    if (adminHeightSlider) { adminHeightSlider.min = "0.2"; adminHeightSlider.max = "2.8"; adminHeightSlider.step = "0.05"; adminHeightSlider.disabled = false; adminHeightSlider.value = zVal.toFixed(2); }
     if (adminHeightVal) adminHeightVal.textContent = `${zVal.toFixed(2)}m`;
+    if (adminLightName) { adminLightName.disabled = false; adminLightName.value = sel.fx.name; }
     if (adminRadiusSlider) { adminRadiusSlider.disabled = false; adminRadiusSlider.value = radVal.toFixed(1); }
     if (adminRadiusVal) adminRadiusVal.textContent = `${radVal.toFixed(1)}m`;
     if (adminToggleOnBtn) {
@@ -2652,9 +2734,31 @@ function syncAdminBar() {
     if (adminHint) {
       adminHint.textContent = state.adminAdding
         ? "Tap inside any room on the floorplan to drop a new light"
-        : `${sel.room.label} · Drag pin to move · Slide Height (Z) to see live ray-traced shadows`;
+        : `${sel.room.label} · Drag pin to move · Slide Height (Z) for live ray-traced shadows`;
+    }
+  } else if (adminPropSel) {
+    if (adminLightName) { adminLightName.disabled = true; adminLightName.value = adminPropSel.label; }
+    if (adminPropSel.kind === "camera") {
+      const deg = Math.round(((state.camera.angleRad * 180 / Math.PI) % 360 + 360) % 360);
+      if (hLabel) hLabel.textContent = "Cam Aim";
+      if (adminHeightSlider) { adminHeightSlider.min = "0"; adminHeightSlider.max = "360"; adminHeightSlider.step = "1"; adminHeightSlider.disabled = false; adminHeightSlider.value = String(deg); }
+      if (adminHeightVal) adminHeightVal.textContent = `${deg}°`;
+    } else {
+      if (hLabel) hLabel.textContent = "Height (Z)";
+      if (adminHeightSlider) adminHeightSlider.disabled = true;
+      if (adminHeightVal) adminHeightVal.textContent = "—";
+    }
+    if (adminRadiusSlider) adminRadiusSlider.disabled = true;
+    if (adminRadiusVal) adminRadiusVal.textContent = "—";
+    if (adminToggleOnBtn) { adminToggleOnBtn.disabled = true; adminToggleOnBtn.classList.remove("active"); }
+    if (adminDeleteBtn) adminDeleteBtn.disabled = true;
+    if (adminHint) {
+      adminHint.textContent = adminPropSel.kind === "camera"
+        ? "Drag camera to reposition · Slide Cam Aim to point at tree or driveway"
+        : `Dragging ${adminPropSel.label} · Position auto-saves when you release`;
     }
   } else {
+    if (hLabel) hLabel.textContent = "Height (Z)";
     if (adminLightName) { adminLightName.disabled = true; adminLightName.value = ""; }
     if (adminHeightSlider) adminHeightSlider.disabled = true;
     if (adminHeightVal) adminHeightVal.textContent = "—";
@@ -2665,7 +2769,7 @@ function syncAdminBar() {
     if (adminHint) {
       adminHint.textContent = state.adminAdding
         ? "Tap inside any room on the floorplan to drop a new light"
-        : "Drag any light pin across the map to move it · Tap a pin to adjust height & shadows";
+        : "Drag any light, car, motorcycle, furniture, or security camera to move it";
     }
   }
 }
@@ -2675,7 +2779,9 @@ function setAdminMode(enabled) {
   state.adminAdding = false;
   if (!enabled) {
     state.adminSel = null;
+    adminPropSel = null;
     saveLatestConfig();
+    saveLayoutProps();
   } else {
     setOpenSheet(null);
     zoomToRoom(null);
@@ -2694,6 +2800,31 @@ if (adminAddBtn) adminAddBtn.addEventListener("click", () => {
   state.adminAdding = !state.adminAdding;
   syncAdminBar();
 });
+if (adminCopyBtn) adminCopyBtn.addEventListener("click", () => {
+  saveLatestConfig();
+  saveLayoutProps();
+  const snap = {
+    lights: buildConfigPayload(),
+    layout: {
+      suv: SCENE_PROPS.suv,
+      motos: SCENE_PROPS.motos,
+      trike: SCENE_PROPS.trike,
+      eucalyptus: SCENE_PROPS.eucalyptus,
+      drumSet: SCENE_PROPS.drumSet,
+      diningTable: SCENE_PROPS.diningTable,
+      washerDryer: SCENE_PROPS.washerDryer.map(w => ({ x: w.x, y: w.y })),
+      boxes: SCENE_PROPS.boxes.map(b => [b[0], b[1]]),
+      furniture: FURNITURE.map(f => ({ room: f.room, x: f.x, y: f.y })),
+      camera: { x: state.camera.x, y: state.camera.y, angleDeg: Math.round(((state.camera.angleRad * 180 / Math.PI) % 360 + 360) % 360) },
+    },
+  };
+  const txt = JSON.stringify(snap);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).catch(() => {});
+  }
+  adminCopyBtn.textContent = "✓ Copied!";
+  setTimeout(() => { adminCopyBtn.textContent = "📋 Copy"; }, 1600);
+});
 if (adminLightName) adminLightName.addEventListener("input", () => {
   const sel = getAdminSelected();
   if (!sel) return;
@@ -2701,9 +2832,15 @@ if (adminLightName) adminLightName.addEventListener("input", () => {
 });
 if (adminHeightSlider) adminHeightSlider.addEventListener("input", () => {
   const sel = getAdminSelected();
-  if (!sel) return;
-  sel.fx.z = Number(adminHeightSlider.value);
-  if (adminHeightVal) adminHeightVal.textContent = `${sel.fx.z.toFixed(2)}m`;
+  if (sel) {
+    sel.fx.z = Number(adminHeightSlider.value);
+    if (adminHeightVal) adminHeightVal.textContent = `${sel.fx.z.toFixed(2)}m`;
+  } else if (adminPropSel && adminPropSel.kind === "camera") {
+    const deg = Number(adminHeightSlider.value);
+    state.camera.angleRad = deg * Math.PI / 180;
+    if (adminHeightVal) adminHeightVal.textContent = `${Math.round(deg)}°`;
+    saveLayoutProps();
+  }
 });
 if (adminRadiusSlider) adminRadiusSlider.addEventListener("input", () => {
   const sel = getAdminSelected();
@@ -2748,13 +2885,13 @@ canvas.addEventListener("pointerdown", (e) => {
   const rect = canvas.getBoundingClientRect();
   const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
 
-  // Full-floorplan Interactive Admin Mode: grab any light pin anywhere!
+  // Full-floorplan Interactive Admin Mode: grab lights, security camera, cars, bikes, trike, boxes, or furniture!
   if (state.adminMode) {
     if (state.adminAdding) return;
-    let bestDist = 0.58;
+    // 1. Check light pins first
+    let bestDist = 0.56;
     let bestRoom = null, bestFi = -1, bestPi = -1;
     for (const r of state.rooms) {
-    // (existing room animations)
       for (let fi = 0; fi < r.fixtures.length; fi++) {
         const f = r.fixtures[fi];
         if (!f.pts) continue;
@@ -2769,13 +2906,79 @@ canvas.addEventListener("pointerdown", (e) => {
     }
     if (bestRoom && bestFi !== -1) {
       state.adminSel = { roomId: bestRoom.id, fixIdx: bestFi, ptIdx: bestPi };
-      dragState.active = true;
-      dragState.roomId = bestRoom.id;
-      dragState.fixIdx = bestFi;
-      dragState.ptIdx = bestPi;
-      dragState.moved = false;
+      adminPropSel = null;
+      Object.assign(dragState, { active: true, kind: "light", roomId: bestRoom.id, fixIdx: bestFi, ptIdx: bestPi, moved: false });
       syncAdminBar();
       canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    const startPropDrag = (kind, idx, label, ox, oy) => {
+      state.adminSel = null;
+      adminPropSel = { kind, idx, label };
+      Object.assign(dragState, { active: true, kind, itemIdx: idx, offX: ox, offY: oy, moved: false });
+      syncAdminBar();
+      canvas.setPointerCapture(e.pointerId);
+    };
+
+    // 2. Security Camera
+    if (Math.hypot(wx - state.camera.x, wy - state.camera.y) <= 0.72) {
+      startPropDrag("camera", 0, "Reolink Security Camera", wx - state.camera.x, wy - state.camera.y);
+      return;
+    }
+    // 3. SUV on Driveway
+    if (Math.abs(wx - SCENE_PROPS.suv.x) <= 2.15 && Math.abs(wy - SCENE_PROPS.suv.y) <= 1.02) {
+      startPropDrag("suv", 0, "Driveway SUV", wx - SCENE_PROPS.suv.x, wy - SCENE_PROPS.suv.y);
+      return;
+    }
+    // 4. Motorcycles
+    for (let i = 0; i < SCENE_PROPS.motos.length; i++) {
+      const m = SCENE_PROPS.motos[i];
+      if (Math.abs(wx - m.x) <= 1.20 && Math.abs(wy - m.y) <= 0.55) {
+        startPropDrag("moto", i, `Motorcycle ${i + 1}`, wx - m.x, wy - m.y);
+        return;
+      }
+    }
+    // 5. Large Trike
+    if (Math.abs(wx - SCENE_PROPS.trike.x) <= 1.40 && Math.abs(wy - SCENE_PROPS.trike.y) <= 0.80) {
+      startPropDrag("trike", 0, "Large Trike", wx - SCENE_PROPS.trike.x, wy - SCENE_PROPS.trike.y);
+      return;
+    }
+    // 6. Storage Boxes
+    for (let i = 0; i < SCENE_PROPS.boxes.length; i++) {
+      const [bx, by, bw, bh] = SCENE_PROPS.boxes[i];
+      if (wx >= bx && wx <= bx + bw && wy >= by && wy <= by + bh) {
+        startPropDrag("box", i, `Garage Box ${i + 1}`, wx - bx, wy - by);
+        return;
+      }
+    }
+    // 7. Eucalyptus Tree, Drum Set, Dining Table, Washer & Dryer
+    if (Math.hypot(wx - SCENE_PROPS.eucalyptus.x, wy - SCENE_PROPS.eucalyptus.y) <= 1.25) {
+      startPropDrag("eucalyptus", 0, "Eucalyptus Tree", wx - SCENE_PROPS.eucalyptus.x, wy - SCENE_PROPS.eucalyptus.y);
+      return;
+    }
+    if (Math.hypot(wx - SCENE_PROPS.drumSet.x, wy - SCENE_PROPS.drumSet.y) <= 0.72) {
+      startPropDrag("drumSet", 0, "Drum Set", wx - SCENE_PROPS.drumSet.x, wy - SCENE_PROPS.drumSet.y);
+      return;
+    }
+    if (Math.hypot(wx - SCENE_PROPS.diningTable.x, wy - SCENE_PROPS.diningTable.y) <= 1.15) {
+      startPropDrag("diningTable", 0, "Dining Table", wx - SCENE_PROPS.diningTable.x, wy - SCENE_PROPS.diningTable.y);
+      return;
+    }
+    for (let i = 0; i < SCENE_PROPS.washerDryer.length; i++) {
+      const u = SCENE_PROPS.washerDryer[i];
+      if (wx >= u.x && wx <= u.x + u.w && wy >= u.y && wy <= u.y + u.h) {
+        startPropDrag("washerDryer", i, i === 0 ? "Washer" : "Dryer", wx - u.x, wy - u.y);
+        return;
+      }
+    }
+    // 8. Any Furniture piece
+    for (let i = FURNITURE.length - 1; i >= 0; i--) {
+      const f = FURNITURE[i];
+      if (wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h) {
+        startPropDrag("furniture", i, `${f.room.replace(/_/g, " ")} Furniture`, wx - f.x, wy - f.y);
+        return;
+      }
     }
     return;
   }
@@ -2813,16 +3016,48 @@ canvas.addEventListener("pointerdown", (e) => {
 
 canvas.addEventListener("pointermove", (e) => {
   if (!dragState.active) return;
-  const sel = state.rooms.find(r => r.id === dragState.roomId) || getSelectedRoom();
-  const f = sel && sel.fixtures[dragState.fixIdx];
-  if (!f || !f.pts[dragState.ptIdx]) return;
   const rect = canvas.getBoundingClientRect();
   const { wx, wy } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-  const [x0, y0, x1, y1] = sel.rect;
-  const nx = Number(clamp(wx, x0 + 0.14, x1 - 0.14).toFixed(2));
-  const ny = Number(clamp(wy, y0 + 0.14, y1 - 0.14).toFixed(2));
-  f.pts[dragState.ptIdx][0] = nx;
-  f.pts[dragState.ptIdx][1] = ny;
+  const r2 = (v) => Number(v.toFixed(2));
+
+  if (dragState.kind === "light") {
+    const sel = state.rooms.find(r => r.id === dragState.roomId) || getSelectedRoom();
+    const f = sel && sel.fixtures[dragState.fixIdx];
+    if (!f || !f.pts[dragState.ptIdx]) return;
+    const [x0, y0, x1, y1] = sel.rect;
+    f.pts[dragState.ptIdx][0] = r2(clamp(wx, x0 + 0.14, x1 - 0.14));
+    f.pts[dragState.ptIdx][1] = r2(clamp(wy, y0 + 0.14, y1 - 0.14));
+  } else if (dragState.kind === "camera") {
+    state.camera.x = r2(wx - dragState.offX);
+    state.camera.y = r2(wy - dragState.offY);
+  } else if (dragState.kind === "suv") {
+    SCENE_PROPS.suv.x = r2(wx - dragState.offX);
+    SCENE_PROPS.suv.y = r2(wy - dragState.offY);
+  } else if (dragState.kind === "moto") {
+    SCENE_PROPS.motos[dragState.itemIdx].x = r2(wx - dragState.offX);
+    SCENE_PROPS.motos[dragState.itemIdx].y = r2(wy - dragState.offY);
+  } else if (dragState.kind === "trike") {
+    SCENE_PROPS.trike.x = r2(wx - dragState.offX);
+    SCENE_PROPS.trike.y = r2(wy - dragState.offY);
+  } else if (dragState.kind === "eucalyptus") {
+    SCENE_PROPS.eucalyptus.x = r2(wx - dragState.offX);
+    SCENE_PROPS.eucalyptus.y = r2(wy - dragState.offY);
+  } else if (dragState.kind === "drumSet") {
+    SCENE_PROPS.drumSet.x = r2(wx - dragState.offX);
+    SCENE_PROPS.drumSet.y = r2(wy - dragState.offY);
+  } else if (dragState.kind === "diningTable") {
+    SCENE_PROPS.diningTable.x = r2(wx - dragState.offX);
+    SCENE_PROPS.diningTable.y = r2(wy - dragState.offY);
+  } else if (dragState.kind === "washerDryer") {
+    SCENE_PROPS.washerDryer[dragState.itemIdx].x = r2(wx - dragState.offX);
+    SCENE_PROPS.washerDryer[dragState.itemIdx].y = r2(wy - dragState.offY);
+  } else if (dragState.kind === "box") {
+    SCENE_PROPS.boxes[dragState.itemIdx][0] = r2(wx - dragState.offX);
+    SCENE_PROPS.boxes[dragState.itemIdx][1] = r2(wy - dragState.offY);
+  } else if (dragState.kind === "furniture") {
+    FURNITURE[dragState.itemIdx].x = r2(wx - dragState.offX);
+    FURNITURE[dragState.itemIdx].y = r2(wy - dragState.offY);
+  }
   dragState.moved = true;
 });
 
@@ -2830,7 +3065,10 @@ canvas.addEventListener("pointerup", (e) => {
   if (!dragState.active) return;
   if (dragState.moved) {
     suppressNextClick = true;
-    if (state.adminMode) saveLatestConfig();
+    if (state.adminMode) {
+      if (dragState.kind === "light") saveLatestConfig();
+      else saveLayoutProps();
+    }
   }
   dragState.active = false;
   dragState.roomId = null;
@@ -4272,6 +4510,7 @@ if (savePresetBtn) {
   });
 }
 
+hydrateLayoutProps();
 buildRoomsList();
 updateViewport();
 syncUI();
