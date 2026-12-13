@@ -602,6 +602,18 @@ function smoothstep(e0, e1, x) {
   return t * t * (3 - 2 * t);
 }
 function mixRgb(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+function richLightRgb(r, g, b) {
+  // Deepen chroma for colored lights so overlapping additive pools mix richly without going milky
+  const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+  const sat = maxC > 1 ? (maxC - minC) / maxC : 0;
+  const boost = 1 + 0.36 * sat;
+  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+  return [
+    clamp(luma + (r - luma) * boost, 0, 255) * 0.92,
+    clamp(luma + (g - luma) * boost, 0, 255) * 0.92,
+    clamp(luma + (b - luma) * boost, 0, 255) * 0.92,
+  ];
+}
 function rgba(c, a = 1) { return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`; }
 
 function hexToRgb(hex) {
@@ -949,8 +961,8 @@ function drawScene() {
   const sunsetPeak = isEvening * smoothstep(-2.0, 3.0, elVis) * (1 - smoothstep(10, 24, elVis));
   const cloudDim = 1 - state.weather.cloudCover * 0.32;
 
-  // Exterior: near black at night, warm honey-gold at morning/sunset, deep orange right before sunset, bright at midday
-  const bgNight = [5, 7, 13];
+  // Exterior: deep neutral midnight charcoal at night (50% desaturated blue), warm sunlit tones during day
+  const bgNight = [8, 9, 12];
   const bgDay   = mixRgb([218, 204, 182], [244, 236, 222], middayBoost);
   const bgGold  = mixRgb([138, 78, 44], [156, 62, 26], isEvening);
   let yardBg = mixRgb(bgNight, bgDay, dayFac);
@@ -987,10 +999,10 @@ function drawScene() {
   const extMul = lerp(0.82, 0.56, dayFac);
   const extWarmTint = mixRgb([158, 108, 68], [174, 84, 38], isEvening);
   const extWarmAmt = goldenFac * 0.34 + sunsetPeak * 0.24;
-  // Nearly unified yard, driveway & deck tones when unlit
-  const yardLawn = mixRgb(mixRgb([5, 8, 14], [144, 136, 122], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
-  const concrete = mixRgb(mixRgb([6, 9, 15], [150, 142, 128], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
-  const woodDeck = mixRgb(mixRgb([6, 8, 14], [147, 138, 123], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
+  // Nearly unified yard, driveway & deck tones when unlit (50% desaturated night blue)
+  const yardLawn = mixRgb(mixRgb([8, 9, 12], [144, 136, 122], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
+  const concrete = mixRgb(mixRgb([9, 10, 13], [150, 142, 128], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
+  const woodDeck = mixRgb(mixRgb([9, 10, 12], [147, 138, 123], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
 
   ctx.fillStyle = rgba(yardLawn, 1);
   ctx.fillRect(-18, -12, 36, 26);
@@ -1023,34 +1035,34 @@ function drawScene() {
     const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.34);
 
     ctx.save();
-    ctx.globalCompositeOperation = "screen";
+    ctx.globalCompositeOperation = "lighter";
 
     // Reveal the architectural porch/driveway or backyard deck slab under the lights!
     if (r.id === "Front_Porch") {
-      ctx.fillStyle = rgba(col, 0.22 * r.curBright * extDayAtten);
+      ctx.fillStyle = rgba(col, 0.14 * r.curBright * extDayAtten);
       ctx.fillRect(-8.30, -1.32, 2.15, 2.40);
       const dg = ctx.createRadialGradient(-7.15, -1.35, 0.2, -7.8, -2.8, 4.8);
-      dg.addColorStop(0, rgba(col, 0.26 * r.curBright * extDayAtten));
+      dg.addColorStop(0, rgba(col, 0.18 * r.curBright * extDayAtten));
       dg.addColorStop(1, rgba(col, 0));
       ctx.fillStyle = dg;
       ctx.fillRect(-13.5, -7.15, 7.35, 5.75);
     } else if (r.id === "Backyard_Patio") {
-      ctx.fillStyle = rgba(col, 0.20 * r.curBright * extDayAtten);
+      ctx.fillStyle = rgba(col, 0.12 * r.curBright * extDayAtten);
       ctx.fillRect(1.50, -1.20, 2.04, 4.78);
-      ctx.fillStyle = rgba(col, 0.24 * r.curBright * extDayAtten);
+      ctx.fillStyle = rgba(col, 0.15 * r.curBright * extDayAtten);
       ctx.fillRect(3.54, -0.36, 3.65, 7.80);
     }
 
     for (const f of r.fixtures) {
       if (f.curBright <= 0.004) continue;
       const gain = f.curBright * densityScale * extDayAtten;
-      const fCol = [f.curR * 0.96, f.curG * 0.96, f.curB * 0.96];
+      const fCol = richLightRgb(f.curR, f.curG, f.curB);
       for (const [lx, ly, rad] of f.pts) {
         const effRad = rad * 0.78;
         const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, effRad);
-        g.addColorStop(0.00, rgba(fCol, 0.90 * gain));
-        g.addColorStop(0.36, rgba(fCol, 0.44 * gain));
-        g.addColorStop(0.72, rgba(fCol, 0.14 * gain));
+        g.addColorStop(0.00, rgba(fCol, 0.72 * gain));
+        g.addColorStop(0.36, rgba(fCol, 0.34 * gain));
+        g.addColorStop(0.72, rgba(fCol, 0.10 * gain));
         g.addColorStop(1.00, rgba(fCol, 0));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
@@ -1129,7 +1141,7 @@ function drawScene() {
 
   const floorDay = mixRgb([90, 80, 68], [116, 106, 92], middayBoost);
   const floorWarm = mixRgb(floorDay, mixRgb([112, 82, 56], [126, 72, 42], isEvening), goldenFac * 0.38 + sunsetPeak * 0.30);
-  const floorBase = mixRgb([22, 33, 56], floorWarm, dayFac);
+  const floorBase = mixRgb([26, 31, 41], floorWarm, dayFac);
   for (const r of state.rooms) {
     // (existing room animations)
     if (!r.interior) continue;
@@ -1145,7 +1157,7 @@ function drawScene() {
 
   // Architectural Closets between Primary Bedroom & Bathroom 1 (top -> Primary Bed, bottom -> Hallway)
   {
-    const closetFloor = mixRgb([18, 27, 46], [84, 74, 62], dayFac);
+    const closetFloor = mixRgb([21, 25, 34], [84, 74, 62], dayFac);
     ctx.fillStyle = rgba(closetFloor, 1);
     ctx.fillRect(-6.15, 4.72, 1.20, 2.78);
     // Subtle closet shelf/rod lines
@@ -1184,7 +1196,7 @@ function drawScene() {
   }
 
   // Living Room area rug
-  ctx.fillStyle = rgba(mixRgb([28, 41, 68], [108, 96, 80], dayFac), 0.86);
+  ctx.fillStyle = rgba(mixRgb([32, 38, 49], [108, 96, 80], dayFac), 0.86);
   drawRoundedRect(ctx, -4.65, -0.35, 4.10, 3.05, 0.10);
   ctx.fill();
 
@@ -1288,9 +1300,9 @@ function drawScene() {
 
   // Ray-Traced Contact-Hardening Height-Based Furniture Shadows + Clay Furniture
   // Sharp dark contact shadows near furniture/light, progressively wider & softer penumbra further away!
-  const furnFill = mixRgb([30, 44, 72], [116, 104, 88], dayFac);
-  const furnTop  = mixRgb([40, 58, 92], [134, 120, 102], dayFac);
-  const furnEdge = mixRgb([12, 18, 32], [68, 58, 46], dayFac);
+  const furnFill = mixRgb([36, 42, 54], [116, 104, 88], dayFac);
+  const furnTop  = mixRgb([48, 56, 71], [134, 120, 102], dayFac);
+  const furnEdge = mixRgb([16, 19, 25], [68, 58, 46], dayFac);
 
   // Project a furniture rectangle away from a 3D light (lx, ly, lz) into 5 progressive penumbra slices
   const drawRayShadowFromPoint = (f, lx, ly, lz, weight) => {
@@ -1681,8 +1693,7 @@ function drawScene() {
     // (existing room animations)
     if (!r.interior || r.curBright <= 0.004) continue;
     const [x0, y0, x1, y1] = r.rect;
-    // Cap peak light RGB at 96% so screen blending glows brightly without hard 255 blowout
-    const col = [r.curR * 0.96, r.curG * 0.96, r.curB * 0.96];
+    const col = richLightRgb(r.curR, r.curG, r.curB);
 
     let lampWeight = 0;
     let lampSum = 0;
@@ -1696,16 +1707,16 @@ function drawScene() {
       }
     }
     const roomLampBright = lampCount > 0 ? lampSum / lampCount : 0;
-    const densityScale = 1 / Math.pow(Math.max(1, lampWeight), 0.34);
+    const densityScale = 1 / Math.pow(Math.max(1, lampWeight), 0.36);
 
     ctx.save();
     traceRoomPath(ctx, r);
     ctx.clip();
-    ctx.globalCompositeOperation = "screen";
+    ctx.globalCompositeOperation = "lighter";
 
-    // Soft room-wide GI bounce from regular lights
+    // Subtle rich room-wide GI bounce (kept low so individual colored pools stay deep & saturated)
     if (roomLampBright > 0.004) {
-      ctx.fillStyle = rgba(col, 0.24 * roomLampBright * dayAtten);
+      ctx.fillStyle = rgba(col, 0.10 * roomLampBright * dayAtten);
       ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     }
 
@@ -1819,14 +1830,14 @@ function drawScene() {
       }
 
       const gain = f.curBright * densityScale * dayAtten;
-      const fCol = [f.curR * 0.96, f.curG * 0.96, f.curB * 0.96];
+      const fCol = richLightRgb(f.curR, f.curG, f.curB);
       const pureCol = [f.curR, f.curG, f.curB];
       for (const [lx, ly, rad] of f.pts) {
-        const effRad = rad * 0.68;
+        const effRad = rad * 0.72;
         const g = ctx.createRadialGradient(lx, ly, 0.03, lx, ly, effRad);
-        g.addColorStop(0.00, rgba(fCol, 0.94 * gain));
-        g.addColorStop(0.28, rgba(fCol, 0.56 * gain));
-        g.addColorStop(0.62, rgba(fCol, 0.16 * gain));
+        g.addColorStop(0.00, rgba(fCol, 0.78 * gain));
+        g.addColorStop(0.28, rgba(fCol, 0.44 * gain));
+        g.addColorStop(0.62, rgba(fCol, 0.13 * gain));
         g.addColorStop(1.00, rgba(fCol, 0.00));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
@@ -1953,9 +1964,9 @@ function drawScene() {
     ctx.restore();
   }
 
-  // 3D Beveled Architectural Cut-Walls & Window Glazing
-  const wallDark = mixRgb([10, 14, 24], [38, 32, 26], dayFac);
-  const wallRim  = mixRgb([44, 58, 86], [96, 84, 70], dayFac);
+  // 3D Beveled Architectural Cut-Walls & Window Glazing (50% desaturated night blue)
+  const wallDark = mixRgb([12, 14, 19], [38, 32, 26], dayFac);
+  const wallRim  = mixRgb([50, 56, 68], [96, 84, 70], dayFac);
   ctx.strokeStyle = rgba(wallDark, 1);
   ctx.lineWidth = 0.22; ctx.lineJoin = "miter";
   for (const r of state.rooms) {
@@ -2044,10 +2055,10 @@ function drawScene() {
       const [lx0, ly0, lx1, ly1] = lr.rect;
       ctx.beginPath(); ctx.rect(lx0, ly0, lx1 - lx0, ly1 - ly0); ctx.clip();
 
-      // Subtle colorful Twinkly ambient bounce inside the Living Room
+      // Subtle colorful Twinkly ambient bounce inside the Living Room (rich additive)
       ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      ctx.fillStyle = rgba([215, 168, 255], 0.055 * cg * dayAtten);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = rgba([185, 110, 235], 0.035 * cg * dayAtten);
       ctx.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0);
 
       // Multicolor directional glow lobes radiating from the Christmas tree (Twinkly look!)
@@ -2058,8 +2069,8 @@ function drawScene() {
         const pulse = 0.78 + 0.22 * Math.sin(nowSec * 2.2 + ci * 1.4);
         const cRad = 2.65;
         const cgLobe = ctx.createRadialGradient(ox, oy, 0.06, ox, oy, cRad);
-        cgLobe.addColorStop(0.00, rgba(xmasCols[ci], 0.44 * pulse * cg * dayAtten));
-        cgLobe.addColorStop(0.45, rgba(xmasCols[ci], 0.18 * pulse * cg * dayAtten));
+        cgLobe.addColorStop(0.00, rgba(xmasCols[ci], 0.36 * pulse * cg * dayAtten));
+        cgLobe.addColorStop(0.45, rgba(xmasCols[ci], 0.14 * pulse * cg * dayAtten));
         cgLobe.addColorStop(1.00, rgba(xmasCols[ci], 0));
         ctx.fillStyle = cgLobe;
         ctx.beginPath(); ctx.arc(ox, oy, cRad, 0, Math.PI * 2); ctx.fill();
