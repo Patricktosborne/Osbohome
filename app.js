@@ -2232,8 +2232,14 @@ function drawScene() {
   for (const [ox0, oy0, ox1, oy1] of closetOpenings) {
     ctx.beginPath(); ctx.moveTo(ox0, oy0); ctx.lineTo(ox1, oy1); ctx.stroke();
   }
-  ctx.strokeStyle = rgba(mixRgb([130, 175, 218], [235, 246, 255], dayFac), 0.92);
-  ctx.lineWidth = 0.11;
+  // Subtle architectural windows (matching doorway restraint, no bright blue strip)
+  ctx.strokeStyle = rgba(mixRgb(floorBase, wallRim, 0.25), 0.92);
+  ctx.lineWidth = 0.16;
+  for (const w of WINDOWS) {
+    ctx.beginPath(); ctx.moveTo(w.x0, w.y0); ctx.lineTo(w.x1, w.y1); ctx.stroke();
+  }
+  ctx.strokeStyle = rgba(wallRim, 0.55);
+  ctx.lineWidth = 0.035;
   for (const w of WINDOWS) {
     ctx.beginPath(); ctx.moveTo(w.x0, w.y0); ctx.lineTo(w.x1, w.y1); ctx.stroke();
   }
