@@ -89,7 +89,8 @@ html, body {
   align-items: center;
   gap: 6px;
   pointer-events: none;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.28s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: left, top, transform;
 }
 
 .driveway-hero.hidden-zoom {
@@ -189,6 +190,12 @@ html, body {
   display: flex;
   gap: 8px;
   pointer-events: none;
+  transition: top 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              right 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              bottom 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              left 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              gap 0.32s ease;
 }
 
 .dock-tl { top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); }
@@ -896,4 +903,297 @@ input[type="range"]::-webkit-slider-thumb {
   min-width: 56px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Reolink Front Yard Camera Live Feed Sheet
+   ========================================================================== */
+.camera-sheet {
+  width: min(470px, calc(100vw - 24px));
+  max-height: min(76dvh, 560px);
+}
+
+.cam-live-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff453a;
+  box-shadow: 0 0 10px rgba(255, 69, 58, 0.85);
+  flex-shrink: 0;
+  animation: camPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes camPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+.reolink-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #070b12;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  margin-bottom: 11px;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.55);
+}
+
+#reolinkCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.reolink-osd-tl,
+.reolink-osd-tr,
+.reolink-osd-bl {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.03em;
+  color: rgba(244, 248, 255, 0.92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.reolink-osd-tl { top: 8px; left: 9px; }
+.reolink-osd-tr { top: 9px; right: 9px; font-variant-numeric: tabular-nums; }
+.reolink-osd-bl { bottom: 8px; left: 9px; right: 9px; justify-content: space-between; }
+
+.osd-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 52, 48, 0.82);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.62rem;
+}
+
+.osd-rec-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.osd-meta {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.osd-brand {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  opacity: 0.88;
+}
+
+.osd-ai-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(14, 20, 32, 0.62);
+  border: 1px solid rgba(130, 210, 255, 0.28);
+  color: #bde6ff;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.64rem;
+  font-weight: 600;
+}
+
+.cam-shutter-flash {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.cam-shutter-flash.flash {
+  opacity: 0.72;
+  transition: none;
+}
+
+.cam-controls-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.cam-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--pill-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.cam-action-btn:hover { background: var(--surface-hover); }
+.cam-action-btn:active { transform: scale(0.95); }
+
+.cam-action-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.cam-action-btn.danger-active {
+  background: #e53935;
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.cam-stream-note {
+  margin-top: 8px;
+  font-size: 0.66rem;
+  color: var(--muted);
+  text-align: center;
+  opacity: 0.82;
+}
+
+.squircle-tile.cam-active {
+  border-color: rgba(255, 92, 82, 0.58);
+  box-shadow: var(--shadow), 0 0 16px rgba(255, 76, 66, 0.24);
+}
+
+/* ==========================================================================
+   Horizontal (Landscape) & Vertical (Portrait) Adaptive Layouts + Smooth Transitions
+   ========================================================================== */
+html[data-orientation="landscape"] .clock-hero-time {
+  font-size: clamp(2.4rem, 5.4vw, 4.4rem);
+  transition: font-size 0.35s ease;
+}
+
+html[data-orientation="landscape"] .clock-hero-date {
+  font-size: clamp(0.86rem, 1.6vw, 1.24rem);
+  margin-top: 5px;
+  transition: font-size 0.35s ease;
+}
+
+html[data-orientation="landscape"] .driveway-weather {
+  font-size: clamp(0.82rem, 1.5vw, 1.12rem);
+  transition: font-size 0.35s ease;
+}
+
+html[data-orientation="landscape"] .dock-bottom {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+html[data-orientation="landscape"] .auto-tile {
+  min-width: 72px;
+  height: 48px;
+  padding: 0 11px;
+  border-radius: 15px;
+}
+
+html[data-orientation="landscape"] .dock-bottom .squircle-tile.compact {
+  height: 48px;
+  width: 46px;
+  min-width: 46px;
+  border-radius: 15px;
+}
+
+/* On short landscape screens (e.g. phones rotated horizontally), dock floating sheets cleanly on the right */
+@media (max-height: 560px) and (orientation: landscape) {
+  .floating-dock.dock-tr {
+    top: max(10px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+  .squircle-tile {
+    height: 42px;
+    min-width: 46px;
+    border-radius: 13px;
+  }
+  .dock-bottom {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .auto-tile {
+    min-width: 60px;
+    height: 42px;
+    padding: 0 8px;
+    border-radius: 13px;
+  }
+  .dock-bottom .squircle-tile.compact {
+    height: 42px;
+    width: 42px;
+    min-width: 42px;
+  }
+  .floating-sheet {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: translate(24px, 0) scale(0.96);
+    width: min(360px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+  }
+  .floating-sheet.open {
+    transform: translate(0, 0) scale(1);
+  }
+  .camera-sheet {
+    width: min(410px, calc(100vw - 24px));
+  }
+}
+
+/* Portrait (Vertical) polish: compact 5-tile bottom dock so it never overflows narrow phone widths */
+html[data-orientation="portrait"] .clock-hero-time {
+  font-size: clamp(2.65rem, 11.2vw, 4.5rem);
+  transition: font-size 0.35s ease;
+}
+
+html[data-orientation="portrait"] .clock-hero-date {
+  font-size: clamp(0.96rem, 3.6vw, 1.38rem);
+  transition: font-size 0.35s ease;
+}
+
+html[data-orientation="portrait"] .driveway-weather {
+  font-size: clamp(0.90rem, 3.3vw, 1.22rem);
+  transition: font-size 0.35s ease;
+}
+
+html[data-orientation="portrait"] .dock-bottom {
+  gap: 6px;
+}
+
+html[data-orientation="portrait"] .auto-tile {
+  min-width: 60px;
+  height: 52px;
+  padding: 0 8px;
+  border-radius: 16px;
+}
+
+html[data-orientation="portrait"] .dock-bottom .squircle-tile.compact {
+  height: 52px;
+  width: 46px;
+  min-width: 46px;
+  border-radius: 16px;
+}
+
+@media (max-width: 400px) {
+  html[data-orientation="portrait"] .auto-tile {
+    min-width: 54px;
+    padding: 0 6px;
+  }
+  html[data-orientation="portrait"] .tile-label {
+    font-size: 0.64rem;
+  }
 }

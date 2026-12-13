@@ -8,7 +8,8 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v6";
+const STORAGE_KEY = "osbohome_latest_config_v7";
+const PREV_STORAGE_KEY = "osbohome_latest_config_v6";
 const PRESETS_KEY = "osbohome_saved_presets_v1";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
@@ -147,17 +148,31 @@ const DEFAULT_ROOM_DEFS = [
     id: "Backyard_Patio", label: "Backyard Patio", interior: false,
     rect: [1.50, -0.36, 10.90, 8.20],
     fixtures: [
-      { id: "strings",   name: "String Lights",    pts: [[4.3, 2.2, 5.2], [5.4, 4.9, 4.4]], on: true },
-      { id: "sconce",    name: "Patio Sconce",     pts: [[3.6, 0.2, 2.8]], on: true },
       {
-        id: "fence_hue", name: "Fence Hue Lights", on: true,
-        pts: [
-          [10.55, 0.4, 2.8], [10.55, 2.4, 2.8], [10.55, 4.4, 2.8], [10.55, 6.4, 2.8],
-          [9.20, 7.95, 2.8], [7.00, 7.95, 2.8], [4.80, 7.95, 2.8],
+        id: "strings",
+        name: "String Lights",
+        kind: "string_lights",
+        onOffOnly: true,
+        strands: [
+          [3.55, 7.15, 7.55, 7.35, 8,  0.00, -0.26],
+          [7.55, 7.35, 3.55, 4.35, 9,  0.14, -0.22],
+          [3.55, 4.35, 7.65, 3.85, 8,  0.00, -0.26],
+          [7.65, 3.85, 1.65, 2.40, 11, 0.08, -0.28],
+          [1.65, 2.40, 6.95, -0.20, 11, -0.06, -0.26],
         ],
+        pts: [
+          [5.55, 7.15, 3.8],
+          [5.55, 5.75, 4.2],
+          [5.55, 4.00, 4.4],
+          [4.55, 3.00, 4.6],
+          [4.30, 1.05, 4.4],
+        ],
+        hex: "#ffc678",
+        brightness: 0.92,
+        on: true,
       },
     ],
-    brightness: 0.90, hex: "#ffbe73",
+    brightness: 0.92, hex: "#ffc678",
   },
 ];
 
@@ -239,13 +254,22 @@ function getStudioCityDateLabel() {
 // Hydrate rooms from saved localStorage config if present
 function hydrateRooms(defs) {
   let saved = null;
+  let migratedFromV6 = false;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) saved = JSON.parse(raw);
+    if (raw) {
+      saved = JSON.parse(raw);
+    } else {
+      const prev = localStorage.getItem(PREV_STORAGE_KEY);
+      if (prev) {
+        saved = JSON.parse(prev);
+        migratedFromV6 = true;
+      }
+    }
   } catch {}
 
   return defs.map(def => {
-    const ov = saved && saved[def.id];
+    const ov = (saved && !(migratedFromV6 && def.id === "Backyard_Patio")) ? saved[def.id] : null;
     const srcFixtures = (ov && Array.isArray(ov.fixtures)) ? ov.fixtures : def.fixtures;
     const hex = (ov && ov.hex) ? ov.hex : def.hex;
     const brightness = (ov && typeof ov.brightness === "number") ? ov.brightness : def.brightness;
@@ -260,6 +284,8 @@ function hydrateRooms(defs) {
         name: f.name || "Light",
         kind: f.kind || "light",
         strand: f.strand || null,
+        strands: f.strands || null,
+        onOffOnly: !!f.onOffOnly,
         wallSwitchOnly: !!f.wallSwitchOnly,
         pts: f.pts,
         hex: fHex,
@@ -298,6 +324,16 @@ const state = {
   playing: false,
   christmasOn: true,
   christmasGlow: 1.0,
+  camera: {
+    x: -8.35,
+    y: 2.55,
+    angleRad: 205 * Math.PI / 180,
+    spotlightOn: false,
+    spotlightGlow: 0,
+    visionMode: "auto", // auto | ir | color
+    micActive: false,
+    sirenActive: false,
+  },
   weather: {
     temp: null, feels: null, hi: null, lo: null, hum: null, wind: null,
     code: 0, desc: "Studio City, CA", icon: "🌤️", sunrise: "--:--", sunset: "--:--",
@@ -413,7 +449,14 @@ function getFrostPattern() {
   return frostPattern;
 }
 
-const view = { vw: 1280, vh: 800, rotated: false, baseScale: 32, cx: 0, cy: 0 };
+const view = {
+  vw: 1280, vh: 800,
+  rotated: false, orientation: "landscape",
+  baseScale: 32, curBaseScale: 32, tgtBaseScale: 32,
+  curRot: 0, tgtRot: 0,
+  cx: 0, cy: 0,
+  initialized: false,
+};
 
 // DOM refs
 const canvas = document.getElementById("floorplanCanvas");
@@ -430,6 +473,11 @@ const sprinklerSheet = document.getElementById("sprinklerSheet");
 const audioSheet = document.getElementById("audioSheet");
 const homeSettingsSheet = document.getElementById("homeSettingsSheet");
 const sensorsSheet = document.getElementById("sensorsSheet");
+const cameraSheet = document.getElementById("cameraSheet");
+const cameraTileBtn = document.getElementById("cameraTileBtn");
+const cameraTileLabel = document.getElementById("cameraTileLabel");
+const reolinkCanvas = document.getElementById("reolinkCanvas");
+const reolinkCtx = reolinkCanvas ? reolinkCanvas.getContext("2d") : null;
 
 const drivewayHero = document.getElementById("drivewayHero");
 const timeTileBtn = document.getElementById("timeTileBtn");
@@ -551,12 +599,29 @@ function computeSun(hour) {
   const ha = (15 * (hour + tc / 60 - 12)) * Math.PI / 180;
   const lat = LAT_DEG * Math.PI / 180;
 
+  // Keep true local elevation so sunrise, golden hour & night match Studio City time
   const sinEl = clamp(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha), -1, 1);
-  const el = Math.asin(sinEl);
-  const cosAz = clamp((Math.sin(decl) - Math.sin(el) * Math.sin(lat)) / Math.max(1e-6, Math.cos(el) * Math.cos(lat)), -1, 1);
-  let azDeg = Math.acos(cosAz) * 180 / Math.PI;
-  if (ha > 0) azDeg = 360 - azDeg;
-  return { elDeg: el * 180 / Math.PI, azDeg };
+  const elDeg = Math.asin(sinEl) * 180 / Math.PI;
+  const sinElNoon = clamp(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl), -1, 1);
+  const elNoonDeg = Math.max(18, Math.asin(sinElNoon) * 180 / Math.PI);
+  // Effective visual sky height: rises high overhead (~68°+) at midday so beams shorten & brighten
+  const elVis = elDeg > 0 ? (elDeg / elNoonDeg) * Math.max(elNoonDeg, 68) : elDeg;
+
+  // Smooth, singularity-free 280° solar azimuth arc (40° NE at sunrise -> 180° S at noon -> 320° NW at sunset)
+  // so by 4:00 PM in winter the sun already reaches the Front Yard / Primary Bedroom corner (top-right in portrait)!
+  const haSetReal = Math.acos(clamp(-Math.tan(lat) * Math.tan(decl), -0.98, 0.98));
+  const haWrap = ((ha + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  const absHa = Math.abs(haWrap);
+  let azOffset;
+  if (absHa <= haSetReal) {
+    const dayT = absHa / Math.max(1e-4, haSetReal);
+    azOffset = Math.sign(haWrap) * Math.pow(dayT, 0.85) * 140;
+  } else {
+    const nightT = (absHa - haSetReal) / Math.max(1e-4, Math.PI - haSetReal);
+    azOffset = Math.sign(haWrap) * (140 + nightT * 40);
+  }
+  const azDeg = (180 + azOffset + 360) % 360;
+  return { elDeg, elVis, azDeg };
 }
 
 // --------------------------------------------------------------------------
@@ -639,47 +704,72 @@ function updateViewport() {
   canvas.height = Math.round(vh * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const rotated = vh > vw * 1.05;
+  const rotated = vh > vw * 1.02;
+  const orientation = rotated ? "portrait" : "landscape";
+  const orientationChanged = view.initialized && view.orientation !== orientation;
+  document.documentElement.setAttribute("data-orientation", orientation);
+
+  // Give comfortable breathing room around the top/bottom docks in both horizontal & vertical modes
   const effW = rotated ? WORLD_H : WORLD_W;
   const effH = rotated ? WORLD_W : WORLD_H;
-  const baseScale = Math.min((vw * 0.92) / effW, (vh * 0.92) / effH);
-  Object.assign(view, { vw, vh, rotated, baseScale, cx: vw * 0.5, cy: vh * 0.5 });
+  const padW = rotated ? 0.92 : 0.90;
+  const padH = rotated ? 0.86 : 0.82;
+  const tgtBaseScale = Math.min((vw * padW) / effW, (vh * padH) / effH);
+  const tgtRot = rotated ? Math.PI / 2 : 0;
+
+  view.vw = vw;
+  view.vh = vh;
+  view.rotated = rotated;
+  view.orientation = orientation;
+  view.baseScale = tgtBaseScale;
+  view.tgtBaseScale = tgtBaseScale;
+  view.tgtRot = tgtRot;
+  view.cx = vw * 0.5;
+  view.cy = vh * 0.5;
+
+  if (!view.initialized) {
+    view.curRot = tgtRot;
+    view.curBaseScale = tgtBaseScale;
+    view.initialized = true;
+  }
+
   positionDrivewayClock();
+  if (orientationChanged && state.openSheet === "room" && state.selectedId) {
+    requestAnimationFrame(() => { if (state.selectedId) zoomToRoom(getSelectedRoom()); });
+  }
 }
 
 function applyWorldTransform(c) {
-  const s = view.baseScale * cam.curZoom;
+  const s = view.curBaseScale * cam.curZoom;
   c.translate(view.cx, view.cy + cam.curShiftY);
-  if (view.rotated) c.rotate(Math.PI / 2);
+  if (Math.abs(view.curRot) > 1e-4) c.rotate(view.curRot);
   c.scale(s, -s);
   c.translate(-cam.curX, -cam.curY);
 }
 
 function worldToScreen(wx, wy, useOverview = false) {
-  const s = view.baseScale * (useOverview ? 1.0 : cam.curZoom);
+  const s = view.curBaseScale * (useOverview ? 1.0 : cam.curZoom);
   const cx = useOverview ? MID_X : cam.curX;
   const cy = useOverview ? MID_Y : cam.curY;
   const syOff = useOverview ? 0 : cam.curShiftY;
-  let dx = (wx - cx) * s;
-  let dy = -(wy - cy) * s;
-  if (view.rotated) {
-    const rx = -dy;
-    const ry = dx;
-    dx = rx; dy = ry;
-  }
+  const u = (wx - cx) * s;
+  const v = -(wy - cy) * s;
+  const cosR = Math.cos(view.curRot);
+  const sinR = Math.sin(view.curRot);
+  const dx = u * cosR - v * sinR;
+  const dy = u * sinR + v * cosR;
   return { x: view.cx + dx, y: view.cy + syOff + dy };
 }
 
 function screenToWorld(sx, sy) {
-  const s = view.baseScale * cam.curZoom;
-  let dx = sx - view.cx;
-  let dy = sy - (view.cy + cam.curShiftY);
-  if (view.rotated) {
-    const nx = dy;
-    const ny = -dx;
-    dx = nx; dy = ny;
-  }
-  return { wx: dx / s + cam.curX, wy: -dy / s + cam.curY };
+  const s = view.curBaseScale * cam.curZoom;
+  const dx = sx - view.cx;
+  const dy = sy - (view.cy + cam.curShiftY);
+  const cosR = Math.cos(view.curRot);
+  const sinR = Math.sin(view.curRot);
+  const u = dx * cosR + dy * sinR;
+  const v = -dx * sinR + dy * cosR;
+  return { wx: u / s + cam.curX, wy: -v / s + cam.curY };
 }
 
 function positionDrivewayClock() {
@@ -762,25 +852,37 @@ function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.68, alpha = 0.36)
 // 60 FPS RENDERER (+20% Night Mode Lift + Blurred Exterior + Ray-Traced House)
 // ==========================================================================
 function drawScene() {
-  const { elDeg, azDeg } = computeSun(state.displayHour);
-  const dayFac = smoothstep(-4, 18, elDeg);
-  const goldenFac = smoothstep(-4, 4, elDeg) * (1 - smoothstep(10, 26, elDeg));
+  const { elDeg, elVis, azDeg } = computeSun(state.displayHour);
+  const dayFac = smoothstep(-4, 24, elVis);
+  const middayBoost = smoothstep(32, 68, elVis);
+  const isEvening = smoothstep(180, 225, azDeg);
+  const goldenFac = smoothstep(-3.5, 6, elVis) * (1 - smoothstep(18, 42, elVis));
+  const sunsetPeak = isEvening * smoothstep(-2.0, 3.0, elVis) * (1 - smoothstep(10, 24, elVis));
   const cloudDim = 1 - state.weather.cloudCover * 0.32;
 
-  // Exterior: near black at night, warm sunlit tones during the day
+  // Exterior: near black at night, warm honey-gold at morning/sunset, deep orange right before sunset, bright at midday
   const bgNight = [5, 7, 13];
-  const bgDay   = [224, 212, 192];
-  const bgGold  = [88, 56, 48];
+  const bgDay   = mixRgb([218, 204, 182], [244, 236, 222], middayBoost);
+  const bgGold  = mixRgb([138, 78, 44], [156, 62, 26], isEvening);
   let yardBg = mixRgb(bgNight, bgDay, dayFac);
-  yardBg = mixRgb(yardBg, bgGold, goldenFac * 0.44);
+  yardBg = mixRgb(yardBg, bgGold, goldenFac * 0.56);
+  yardBg = mixRgb(yardBg, [176, 66, 22], sunsetPeak * 0.42);
 
+  // House orientation: East = Right (+x, Backyard), West = Left (-x, Front Yard), North = Top (+y, Primary Bed), South = Bottom (-y)
+  // Sunset (~294° WNW) comes directly from the Front Yard / Primary Bedroom corner (-x, +y)!
   const azRad = azDeg * Math.PI / 180;
   const rayX = -Math.sin(azRad);
   const rayY = -Math.cos(azRad);
-  const sunVisible = elDeg > -1.0;
-  const sunStrength = smoothstep(-1, 16, elDeg) * cloudDim;
-  const shadowLen = sunVisible ? clamp(2.8 / Math.max(0.22, Math.tan(Math.max(4, elDeg) * Math.PI / 180)), 0.7, 7.2) : 0;
-  const sunColor = mixRgb([255, 138, 62], [255, 238, 206], smoothstep(0, 24, elDeg));
+  const sunVisible = elVis > -1.0;
+  const sunStrength = smoothstep(-1.2, 10, elVis) * cloudDim * (1 + 0.18 * middayBoost);
+  const shadowLen = sunVisible ? clamp(2.0 / Math.max(0.22, Math.tan(Math.max(6, elVis) * Math.PI / 180)), 0.52, 7.4) : 0;
+
+  // Sunlight color: warm honey-amber at morning, rich amber at late afternoon, almost pure orange right before sunset, crisp bright at midday
+  const lowSunCol = mixRgb([255, 146, 54], [255, 84, 20], isEvening);
+  const midWarmCol = mixRgb([255, 204, 126], [255, 168, 84], isEvening);
+  let sunColor = mixRgb(lowSunCol, midWarmCol, smoothstep(4, 26, elVis));
+  sunColor = mixRgb(sunColor, [255, 244, 222], smoothstep(26, 56, elVis));
+  sunColor = mixRgb(sunColor, [255, 78, 16], sunsetPeak * 0.65);
 
   const extBgMul = lerp(0.85, 0.54, dayFac);
   ctx.fillStyle = rgba(yardBg.map(v => v * extBgMul), 1);
@@ -794,10 +896,12 @@ function drawScene() {
   applyWorldTransform(ctx);
 
   const extMul = lerp(0.82, 0.56, dayFac);
+  const extWarmTint = mixRgb([158, 108, 68], [174, 84, 38], isEvening);
+  const extWarmAmt = goldenFac * 0.34 + sunsetPeak * 0.24;
   // Nearly unified yard, driveway & deck tones when unlit
-  const yardLawn = mixRgb([5, 8, 14], [144, 136, 122], dayFac).map(v => v * extMul);
-  const concrete = mixRgb([6, 9, 15], [150, 142, 128], dayFac).map(v => v * extMul);
-  const woodDeck = mixRgb([6, 8, 14], [147, 138, 123], dayFac).map(v => v * extMul);
+  const yardLawn = mixRgb(mixRgb([5, 8, 14], [144, 136, 122], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
+  const concrete = mixRgb(mixRgb([6, 9, 15], [150, 142, 128], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
+  const woodDeck = mixRgb(mixRgb([6, 8, 14], [147, 138, 123], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
 
   ctx.fillStyle = rgba(yardLawn, 1);
   ctx.fillRect(-18, -12, 36, 26);
@@ -865,6 +969,29 @@ function drawScene() {
     ctx.restore();
   }
 
+  // Subtle Reolink Front Yard Spotlight cone on the blurred exterior when turned ON
+  if (state.camera.spotlightGlow > 0.005) {
+    const sg = state.camera.spotlightGlow * (1 - 0.30 * dayFac);
+    const { x: cx0, y: cy0, angleRad } = state.camera;
+    const range = 6.2;
+    const spread = 0.52;
+    const gx = cx0 + Math.cos(angleRad) * range;
+    const gy = cy0 + Math.sin(angleRad) * range;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const grad = ctx.createRadialGradient(cx0, cy0, 0.15, cx0, cy0, range);
+    grad.addColorStop(0.00, `rgba(235, 246, 255, ${0.82 * sg})`);
+    grad.addColorStop(0.45, `rgba(210, 232, 255, ${0.38 * sg})`);
+    grad.addColorStop(1.00, "rgba(210, 232, 255, 0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(cx0, cy0);
+    ctx.arc(cx0, cy0, range, angleRad - spread, angleRad + spread);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Subtle animated sprinkler mist in front/backyard when irrigation zones are active
   const frontWater = state.sprinklers.some(z => z.on && z.area === "front");
   const backWater = state.sprinklers.some(z => z.on && z.area === "back");
@@ -910,7 +1037,9 @@ function drawScene() {
   ctx.filter = "none";
   applyWorldTransform(ctx);
 
-  const floorBase = mixRgb([22, 33, 56], [94, 84, 70], dayFac);
+  const floorDay = mixRgb([90, 80, 68], [116, 106, 92], middayBoost);
+  const floorWarm = mixRgb(floorDay, mixRgb([112, 82, 56], [126, 72, 42], isEvening), goldenFac * 0.38 + sunsetPeak * 0.30);
+  const floorBase = mixRgb([22, 33, 56], floorWarm, dayFac);
   for (const r of state.rooms) {
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
@@ -926,8 +1055,10 @@ function drawScene() {
 
   // Window-mullion sunbeams + warm sunlight bounce light (GI) inside sunlit rooms
   if (sunVisible && sunStrength > 0.03) {
-    const beamLen = clamp(2.6 / Math.max(0.26, Math.tan(Math.max(8, elDeg) * Math.PI / 180)), 0.8, 4.0);
-    const bounceColor = mixRgb([255, 162, 86], [255, 222, 168], smoothstep(0, 24, elDeg));
+    // Low sun -> long sweeping beams (up to 5.8m); High midday sun -> short tight sill beams (~0.7-0.9m)
+    const beamLen = clamp(2.2 / Math.max(0.24, Math.tan(Math.max(8, elVis) * Math.PI / 180)), 0.68, 5.8);
+    let bounceColor = mixRgb(mixRgb([255, 150, 62], [255, 96, 28], isEvening), [255, 232, 192], smoothstep(8, 48, elVis));
+    bounceColor = mixRgb(bounceColor, [255, 86, 22], sunsetPeak * 0.55);
     const roomSunBounce = {};
 
     for (const w of WINDOWS) {
@@ -964,13 +1095,13 @@ function drawScene() {
       ctx.save();
       ctx.beginPath(); ctx.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); ctx.clip();
       ctx.globalCompositeOperation = "screen";
-      // Gentle room-wide warm GI lift
-      ctx.fillStyle = rgba(bounceColor, 0.14 * bAmt);
+      // Gentle room-wide warm GI lift (brighter overhead at midday)
+      ctx.fillStyle = rgba(bounceColor, (0.14 + 0.09 * middayBoost) * bAmt);
       ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
       // Soft radial bounce glow radiating from the sunlit floor patch
       const bg = ctx.createRadialGradient(bx, by, 0.2, bx, by, bRad);
-      bg.addColorStop(0.0, rgba(bounceColor, 0.20 * bAmt));
-      bg.addColorStop(0.55, rgba(bounceColor, 0.08 * bAmt));
+      bg.addColorStop(0.0, rgba(bounceColor, (0.20 + 0.08 * middayBoost) * bAmt));
+      bg.addColorStop(0.55, rgba(bounceColor, 0.09 * bAmt));
       bg.addColorStop(1.0, rgba(bounceColor, 0));
       ctx.fillStyle = bg;
       ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
@@ -1197,11 +1328,76 @@ function drawScene() {
     ctx.restore();
   }
 
-  // Small borderless colored source circles for active exterior lights (crisp & unblurred)
+  // Crisp unblurred exterior fixtures: Backyard String Lights (catenary wires + Edison bulbs) & source dots
   for (const r of state.rooms) {
-    if (r.interior || r.curBright <= 0.004) continue;
+    if (r.interior) continue;
     for (const f of r.fixtures) {
-      if (f.curBright <= 0.004) continue;
+      if (f.kind === "string_lights" && Array.isArray(f.strands)) {
+        const lit = f.curBright;
+        const wireCol = lit > 0.02
+          ? mixRgb([56, 62, 76], [92, 74, 52], Math.min(1, lit))
+          : (dayFac > 0.35 ? [72, 66, 58] : [52, 62, 82]);
+        const wireAlpha = lit > 0.02 ? 0.72 : (dayFac > 0.35 ? 0.42 : 0.36);
+
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.strokeStyle = rgba(wireCol, wireAlpha);
+        ctx.lineWidth = 0.032;
+
+        // Draw draped catenary wires
+        for (const [x0, y0, x1, y1, , sagX, sagY] of f.strands) {
+          const mx = 0.5 * (x0 + x1) + (sagX || 0);
+          const my = 0.5 * (y0 + y1) + (sagY || -0.24);
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.quadraticCurveTo(mx, my, x1, y1);
+          ctx.stroke();
+        }
+
+        // Draw Edison bulbs along each catenary strand (subtle glass dots when off, warm glowing globes when on)
+        let bIdx = 0;
+        const bulbCol = [f.curR, f.curG, f.curB];
+        for (const [x0, y0, x1, y1, count, sagX, sagY] of f.strands) {
+          const n = Math.max(2, count || 8);
+          const mx = 0.5 * (x0 + x1) + (sagX || 0);
+          const my = 0.5 * (y0 + y1) + (sagY || -0.24);
+          for (let i = 1; i < n; i++) {
+            const t = i / n;
+            const omt = 1 - t;
+            const bx = omt * omt * x0 + 2 * omt * t * mx + t * t * x1;
+            const by = omt * omt * y0 + 2 * omt * t * my + t * t * y1;
+
+            if (lit > 0.004) {
+              const shimmer = 0.90 + 0.10 * Math.sin(nowSec * 2.1 + bIdx * 1.13);
+              const glowGain = lit * shimmer * (1 - 0.24 * dayFac);
+
+              ctx.save();
+              ctx.globalCompositeOperation = "screen";
+              const haloR = 0.46;
+              const bg = ctx.createRadialGradient(bx, by, 0.015, bx, by, haloR);
+              bg.addColorStop(0.00, rgba(bulbCol, 0.88 * glowGain));
+              bg.addColorStop(0.42, rgba(bulbCol, 0.34 * glowGain));
+              bg.addColorStop(1.00, rgba(bulbCol, 0));
+              ctx.fillStyle = bg;
+              ctx.beginPath(); ctx.arc(bx, by, haloR, 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
+
+              ctx.fillStyle = rgba(bulbCol, 0.96 * Math.min(1, lit * 1.2));
+              ctx.beginPath(); ctx.arc(bx, by, 0.072, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = rgba([255, 249, 232], 0.96 * shimmer * Math.min(1, lit * 1.2));
+              ctx.beginPath(); ctx.arc(bx, by, 0.034, 0, Math.PI * 2); ctx.fill();
+            } else {
+              ctx.fillStyle = dayFac > 0.35 ? "rgba(88, 80, 70, 0.52)" : "rgba(92, 106, 134, 0.42)";
+              ctx.beginPath(); ctx.arc(bx, by, 0.044, 0, Math.PI * 2); ctx.fill();
+            }
+            bIdx++;
+          }
+        }
+        ctx.restore();
+        continue;
+      }
+
+      if (r.curBright <= 0.004 || f.curBright <= 0.004) continue;
       ctx.fillStyle = rgba([f.curR, f.curG, f.curB], 0.96 * Math.min(1, f.curBright * 1.4));
       for (const [lx, ly] of f.pts) {
         ctx.beginPath();
@@ -1393,6 +1589,55 @@ function drawScene() {
     ctx.restore();
   }
 
+  // Front Yard Reolink Camera Icon + Subtle Viewing Cone (tappable on the floorplan!)
+  {
+    const camCfg = state.camera;
+    const camOpen = state.openSheet === "camera";
+    const coneRange = camOpen ? 4.4 : 3.2;
+    const coneSpread = 0.48;
+    const coneCol = camCfg.sirenActive
+      ? [255, 82, 82]
+      : (camOpen ? [118, 212, 255] : [132, 206, 255]);
+
+    ctx.save();
+    // Viewing FOV wedge
+    const fovGrad = ctx.createRadialGradient(camCfg.x, camCfg.y, 0.08, camCfg.x, camCfg.y, coneRange);
+    fovGrad.addColorStop(0.00, rgba(coneCol, camOpen ? 0.34 : 0.20));
+    fovGrad.addColorStop(0.55, rgba(coneCol, camOpen ? 0.14 : 0.08));
+    fovGrad.addColorStop(1.00, rgba(coneCol, 0));
+    ctx.fillStyle = fovGrad;
+    ctx.beginPath();
+    ctx.moveTo(camCfg.x, camCfg.y);
+    ctx.arc(camCfg.x, camCfg.y, coneRange, camCfg.angleRad - coneSpread, camCfg.angleRad + coneSpread);
+    ctx.closePath();
+    ctx.fill();
+
+    // Camera housing badge
+    ctx.save();
+    ctx.translate(camCfg.x, camCfg.y);
+    ctx.rotate(camCfg.angleRad);
+    ctx.fillStyle = "rgba(12, 18, 30, 0.88)";
+    ctx.strokeStyle = camOpen ? "rgba(128, 218, 255, 0.95)" : "rgba(220, 236, 255, 0.72)";
+    ctx.lineWidth = 0.045;
+    drawRoundedRect(ctx, -0.22, -0.15, 0.42, 0.30, 0.08);
+    ctx.fill();
+    ctx.stroke();
+    // Lens barrel
+    ctx.fillStyle = "#8cd6ff";
+    ctx.beginPath();
+    ctx.arc(0.18, 0, 0.07, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Pulsing LIVE status LED on top of camera
+    const ledPulse = 0.55 + 0.45 * Math.sin(nowSec * 3.8);
+    ctx.fillStyle = rgba([255, 72, 66], 0.92 * ledPulse);
+    ctx.beginPath();
+    ctx.arc(camCfg.x - 0.02, camCfg.y + 0.02, 0.055, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Subtle pulsing audio rings for active Apple HomePod / Alexa Echo Show devices
   for (let si = 0; si < state.speakers.length; si++) {
     const sp = state.speakers[si];
@@ -1539,6 +1784,18 @@ function animate(nowMs) {
   const dt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
   lastFrameMs = nowMs;
 
+  // Smooth horizontal <-> vertical orientation rotation & scale animation!
+  const ok = Math.min(1, dt * 8.5);
+  const prevRot = view.curRot;
+  const prevScale = view.curBaseScale;
+  view.curRot = lerp(view.curRot, view.tgtRot, ok);
+  view.curBaseScale = lerp(view.curBaseScale, view.tgtBaseScale, ok);
+  if (Math.abs(view.curRot - view.tgtRot) < 0.0005) view.curRot = view.tgtRot;
+  if (Math.abs(view.curBaseScale - view.tgtBaseScale) < 0.01) view.curBaseScale = view.tgtBaseScale;
+  if (Math.abs(view.curRot - prevRot) > 1e-5 || Math.abs(view.curBaseScale - prevScale) > 1e-4) {
+    positionDrivewayClock();
+  }
+
   // Smooth camera zoom, pan & frosted-glass focus easing!
   const ck = Math.min(1, dt * 7.5);
   cam.curX = lerp(cam.curX, cam.tgtX, ck);
@@ -1567,6 +1824,7 @@ function animate(nowMs) {
 
   const k = Math.min(1, dt * 9.0);
   state.christmasGlow = lerp(state.christmasGlow, state.christmasOn ? 1 : 0, k);
+  state.camera.spotlightGlow = lerp(state.camera.spotlightGlow, state.camera.spotlightOn ? 1 : 0, k);
   for (const r of state.rooms) {
     let activeFrac = 0;
     let sumR = 0, sumG = 0, sumB = 0, wSum = 0;
@@ -1602,6 +1860,7 @@ function animate(nowMs) {
   }
 
   drawScene();
+  if (state.openSheet === "camera") drawReolinkFeed(nowMs * 0.001);
   requestAnimationFrame(animate);
 }
 
@@ -1733,6 +1992,13 @@ canvas.addEventListener("click", (e) => {
     }
   }
 
+  // Tapping the Front Yard Reolink camera icon on the floorplan opens its live feed!
+  if (Math.hypot(wx - state.camera.x, wy - state.camera.y) <= 0.85) {
+    syncCameraUI();
+    setOpenSheet(state.openSheet === "camera" ? null : "camera");
+    return;
+  }
+
   const hit =
     state.rooms.find(r => r.interior && wx >= r.rect[0] && wx <= r.rect[2] && wy >= r.rect[1] && wy <= r.rect[3]) ||
     state.rooms.find(r => !r.interior && wx >= r.rect[0] && wx <= r.rect[2] && wy >= r.rect[1] && wy <= r.rect[3]);
@@ -1777,7 +2043,8 @@ function buildConfigPayload() {
       brightness: Number(r.brightness.toFixed(2)),
       hex: r.hex,
       fixtures: r.fixtures.map(f => ({
-        id: f.id, name: f.name, kind: f.kind || "light", strand: f.strand || null, wallSwitchOnly: !!f.wallSwitchOnly,
+        id: f.id, name: f.name, kind: f.kind || "light", strand: f.strand || null, strands: f.strands || null,
+        onOffOnly: !!f.onOffOnly, wallSwitchOnly: !!f.wallSwitchOnly,
         pts: f.pts, on: f.on, hex: f.hex || r.hex, brightness: typeof f.brightness === "number" ? f.brightness : r.brightness,
       })),
     };
@@ -1857,12 +2124,14 @@ function setOpenSheet(which) {
   audioSheet.classList.toggle("open", which === "audio");
   if (homeSettingsSheet) homeSettingsSheet.classList.toggle("open", which === "settings");
   if (sensorsSheet) sensorsSheet.classList.toggle("open", which === "sensors");
+  if (cameraSheet) cameraSheet.classList.toggle("open", which === "camera");
   popoverScrim.classList.toggle("open", which !== null);
   popoverScrim.classList.toggle("room-focus", which === "room");
 
   weatherTileBtn.classList.toggle("active", which === "weather");
   scenesTileBtn.classList.toggle("active", which === "scenes");
   if (homeSettingsBtn) homeSettingsBtn.classList.toggle("active", which === "settings");
+  if (cameraTileBtn) cameraTileBtn.classList.toggle("active", which === "camera");
   if (climateTileBtn) climateTileBtn.classList.toggle("active", which === "climate");
   if (sprinklerTileBtn) sprinklerTileBtn.classList.toggle("active", which === "sprinklers");
   if (audioTileBtn) audioTileBtn.classList.toggle("active", which === "audio");
@@ -1877,6 +2146,10 @@ scenesTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "
 if (homeSettingsBtn) homeSettingsBtn.addEventListener("click", () => {
   syncHomeSettingsUI();
   setOpenSheet(state.openSheet === "settings" ? null : "settings");
+});
+if (cameraTileBtn) cameraTileBtn.addEventListener("click", () => {
+  syncCameraUI();
+  setOpenSheet(state.openSheet === "camera" ? null : "camera");
 });
 if (climateTileBtn) climateTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "climate" ? null : "climate"));
 if (sprinklerTileBtn) sprinklerTileBtn.addEventListener("click", () => setOpenSheet(state.openSheet === "sprinklers" ? null : "sprinklers"));
@@ -1938,7 +2211,7 @@ function syncTimeDisplays() {
 function getSelectedFixture() {
   const sel = getSelectedRoom();
   if (!sel || !state.selectedFixtureId) return null;
-  return sel.fixtures.find(f => f.id === state.selectedFixtureId && !f.wallSwitchOnly) || null;
+  return sel.fixtures.find(f => f.id === state.selectedFixtureId && !f.wallSwitchOnly && !f.onOffOnly) || null;
 }
 
 function renderFixtureList(room) {
@@ -1946,8 +2219,9 @@ function renderFixtureList(room) {
   for (let i = 0; i < room.fixtures.length; i++) {
     const f = room.fixtures[i];
     const row = document.createElement("div");
-    const isSel = state.selectedFixtureId === f.id && !f.wallSwitchOnly;
-    row.className = "fixture-row" + (!f.wallSwitchOnly ? " clickable" : "") + (isSel ? " selected" : "");
+    const canColor = !f.wallSwitchOnly && !f.onOffOnly;
+    const isSel = state.selectedFixtureId === f.id && canColor;
+    row.className = "fixture-row" + ((canColor || f.onOffOnly) ? " clickable" : "") + (isSel ? " selected" : "");
     const dotCol = f.wallSwitchOnly
       ? (f.on ? (f.hex || "#ffd8a8") : "#7e8aa0")
       : (f.on ? (f.hex || room.hex) : "var(--switch-off)");
@@ -2008,6 +2282,12 @@ function renderFixtureList(room) {
       `;
       row.addEventListener("click", (e) => {
         if (e.target.closest(".switch") || e.target.closest("input") || e.target.closest("button")) return;
+        if (f.onOffOnly) {
+          f.on = !f.on;
+          room.on = room.fixtures.some(fx => fx.on);
+          syncUI();
+          return;
+        }
         state.selectedFixtureId = (state.selectedFixtureId === f.id) ? null : f.id;
         syncUI();
       });
@@ -2032,7 +2312,12 @@ function syncUI() {
   sel.on = sel.fixtures.some(f => f.on);
   inspRoomName.textContent = sel.label;
   const activeFix = sel.fixtures.filter(f => f.on).length;
-  inspStatusText.textContent = sel.on ? `${activeFix} on · Tap light for color` : "All off · Tap light for color";
+  const allOnOffOnly = sel.fixtures.length > 0 && sel.fixtures.every(f => f.onOffOnly);
+  if (allOnOffOnly) {
+    inspStatusText.textContent = sel.on ? "On" : "Off";
+  } else {
+    inspStatusText.textContent = sel.on ? `${activeFix} on · Tap light for color` : "All off · Tap light for color";
+  }
   inspToggle.checked = sel.on;
   renderFixtureList(sel);
 
@@ -2235,8 +2520,10 @@ document.querySelectorAll(".scene-pill[data-scene]").forEach(btn => {
         r.fixtures.forEach(f => {
           if (f.wallSwitchOnly) return;
           f.on = cfg[0];
-          f.brightness = cfg[1];
-          f.hex = cfg[2].toUpperCase();
+          if (!f.onOffOnly) {
+            f.brightness = cfg[1];
+            f.hex = cfg[2].toUpperCase();
+          }
         });
         r.on = r.fixtures.some(f => f.on);
       } else {
@@ -2250,6 +2537,15 @@ document.querySelectorAll(".scene-pill[data-scene]").forEach(btn => {
 
 window.addEventListener("resize", updateViewport);
 window.addEventListener("orientationchange", updateViewport);
+try {
+  const mqPortrait = window.matchMedia("(orientation: portrait)");
+  if (mqPortrait && mqPortrait.addEventListener) {
+    mqPortrait.addEventListener("change", updateViewport);
+  }
+  if (screen.orientation && screen.orientation.addEventListener) {
+    screen.orientation.addEventListener("change", updateViewport);
+  }
+} catch {}
 
 if (christmasBtn) {
   christmasBtn.addEventListener("click", () => {
@@ -2527,9 +2823,14 @@ function applyHomePreset(preset) {
 }
 
 function syncHomeSettingsUI() {
+  const cSub = document.getElementById("sysCamSub");
   const bSub = document.getElementById("sysBhyveSub");
   const tSub = document.getElementById("sysThermoSub");
   const aSub = document.getElementById("sysAudioSub");
+  if (cSub) {
+    const modeLbl = state.camera.visionMode === "ir" ? "IR Night" : (state.camera.visionMode === "color" ? "ColorX" : "Auto Vision");
+    cSub.textContent = `Live 4K HD · ${state.camera.spotlightOn ? "Spotlight On" : modeLbl}`;
+  }
   const activeZ = state.sprinklers.filter(z => z.on).length;
   if (bSub) bSub.textContent = activeZ ? `${activeZ} zone${activeZ > 1 ? "s" : ""} running` : "All zones off · 5:30 AM next";
   const outT = state.weather.temp !== null ? `${state.weather.temp}°` : "--°";
@@ -2572,12 +2873,17 @@ function syncHomeSettingsUI() {
   }
 }
 
+const openCameraBtn = document.getElementById("openCameraBtn");
 const openBhyveBtn = document.getElementById("openBhyveBtn");
 const openThermoBtn = document.getElementById("openThermoBtn");
 const openAudioBtn = document.getElementById("openAudioBtn");
 const openSensorsBtn = document.getElementById("openSensorsBtn");
 const newPresetName = document.getElementById("newPresetName");
 const savePresetBtn = document.getElementById("savePresetBtn");
+if (openCameraBtn) openCameraBtn.addEventListener("click", () => {
+  syncCameraUI();
+  setOpenSheet("camera");
+});
 if (openBhyveBtn) openBhyveBtn.addEventListener("click", () => setOpenSheet("sprinklers"));
 if (openThermoBtn) openThermoBtn.addEventListener("click", () => setOpenSheet("climate"));
 if (openAudioBtn) openAudioBtn.addEventListener("click", () => setOpenSheet("audio"));
@@ -2585,6 +2891,341 @@ if (openSensorsBtn) openSensorsBtn.addEventListener("click", () => {
   syncSensorsUI();
   setOpenSheet("sensors");
 });
+
+// --------------------------------------------------------------------------
+// Reolink Front Yard Camera — Live Animated Security Feed Mockup & Controls
+// --------------------------------------------------------------------------
+const camSpotlightBtn = document.getElementById("camSpotlightBtn");
+const camSpotlightLabel = document.getElementById("camSpotlightLabel");
+const camMicBtn = document.getElementById("camMicBtn");
+const camMicLabel = document.getElementById("camMicLabel");
+const camSirenBtn = document.getElementById("camSirenBtn");
+const camSirenLabel = document.getElementById("camSirenLabel");
+const camSnapshotBtn = document.getElementById("camSnapshotBtn");
+const camShutterFlash = document.getElementById("camShutterFlash");
+const camStatusText = document.getElementById("camStatusText");
+const camTimestampLabel = document.getElementById("camTimestampLabel");
+const camBitrateLabel = document.getElementById("camBitrateLabel");
+const camAiBadge = document.getElementById("camAiBadge");
+
+function syncCameraUI() {
+  const c = state.camera;
+  if (camSpotlightBtn) {
+    camSpotlightBtn.classList.toggle("active", c.spotlightOn);
+    camSpotlightBtn.setAttribute("aria-pressed", String(c.spotlightOn));
+  }
+  if (camSpotlightLabel) camSpotlightLabel.textContent = c.spotlightOn ? "Spot On" : "Spotlight";
+  if (camMicBtn) {
+    camMicBtn.classList.toggle("active", c.micActive);
+    camMicBtn.setAttribute("aria-pressed", String(c.micActive));
+  }
+  if (camMicLabel) camMicLabel.textContent = c.micActive ? "Talking…" : "Talk";
+  if (camSirenBtn) {
+    camSirenBtn.classList.toggle("danger-active", c.sirenActive);
+    camSirenBtn.setAttribute("aria-pressed", String(c.sirenActive));
+  }
+  if (camSirenLabel) camSirenLabel.textContent = c.sirenActive ? "Siren On" : "Siren";
+  if (cameraTileBtn) cameraTileBtn.classList.toggle("cam-active", c.spotlightOn || c.sirenActive);
+  if (cameraTileLabel) cameraTileLabel.textContent = c.spotlightOn ? "Spot On" : "Front Cam";
+  if (camStatusText) {
+    const modeTag = c.visionMode === "ir" ? "IR Night" : (c.visionMode === "color" ? "ColorX" : "Auto");
+    camStatusText.textContent = `LIVE · 4K HD · ${c.spotlightOn ? "Spotlight On" : modeTag}`;
+  }
+  document.querySelectorAll(".seg-btn[data-cam-vision]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.camVision === c.visionMode);
+  });
+}
+
+if (camSpotlightBtn) {
+  camSpotlightBtn.addEventListener("click", () => {
+    state.camera.spotlightOn = !state.camera.spotlightOn;
+    syncCameraUI();
+    syncHomeSettingsUI();
+  });
+}
+if (camMicBtn) {
+  camMicBtn.addEventListener("click", () => {
+    state.camera.micActive = !state.camera.micActive;
+    syncCameraUI();
+  });
+}
+if (camSirenBtn) {
+  camSirenBtn.addEventListener("click", () => {
+    state.camera.sirenActive = !state.camera.sirenActive;
+    syncCameraUI();
+  });
+}
+if (camSnapshotBtn) {
+  camSnapshotBtn.addEventListener("click", () => {
+    if (camShutterFlash) {
+      camShutterFlash.classList.add("flash");
+      requestAnimationFrame(() => setTimeout(() => camShutterFlash.classList.remove("flash"), 40));
+    }
+    if (camStatusText) {
+      camStatusText.textContent = "Snapshot captured · Front Yard";
+      setTimeout(syncCameraUI, 1500);
+    }
+  });
+}
+document.querySelectorAll(".seg-btn[data-cam-vision]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.camera.visionMode = btn.dataset.camVision;
+    syncCameraUI();
+    syncHomeSettingsUI();
+  });
+});
+
+let lastCamOsdSec = -1;
+function drawReolinkFeed(nowSec) {
+  if (!reolinkCtx || !reolinkCanvas) return;
+  const c = reolinkCtx;
+  const W = reolinkCanvas.width;
+  const H = reolinkCanvas.height;
+
+  const { elDeg } = computeSun(state.displayHour);
+  const dayFac = smoothstep(-3, 14, elDeg);
+  const goldFac = smoothstep(-4, 4, elDeg) * (1 - smoothstep(10, 24, elDeg));
+  const camCfg = state.camera;
+  const spot = camCfg.spotlightGlow;
+  const isNight = elDeg < 1.5;
+  const irMode = camCfg.visionMode === "ir" || (camCfg.visionMode === "auto" && isNight && spot < 0.25);
+  const porchRoom = state.rooms.find(r => r.id === "Front_Porch");
+  const porchGlow = porchRoom ? porchRoom.curBright : 0;
+
+  // Update live OSD timestamp & bitrate once per second
+  const wholeSec = Math.floor(nowSec);
+  if (wholeSec !== lastCamOsdSec) {
+    lastCamOsdSec = wholeSec;
+    if (camTimestampLabel) {
+      try {
+        const now = new Date();
+        const ts = new Intl.DateTimeFormat("en-US", {
+          timeZone: "America/Los_Angeles",
+          month: "2-digit", day: "2-digit", year: "numeric",
+          hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true,
+        }).format(now).replace(",", "");
+        camTimestampLabel.textContent = ts;
+      } catch {}
+    }
+    if (camBitrateLabel) {
+      const mbps = (3.9 + 0.5 * (0.5 + 0.5 * Math.sin(nowSec * 0.7))).toFixed(1);
+      camBitrateLabel.textContent = `4K · 25fps · ${mbps} Mbps`;
+    }
+    if (camAiBadge) {
+      const carCycle = (nowSec * 0.08) % 1;
+      camAiBadge.textContent = (carCycle > 0.72 && carCycle < 0.90)
+        ? "Vehicle · Laurel Terrace Dr"
+        : (camCfg.micActive ? "2-Way Audio Active" : "Driveway Clear");
+    }
+  }
+
+  // 1. Sky backdrop
+  const skyTop = irMode
+    ? [18, 22, 26]
+    : mixRgb(mixRgb([10, 16, 30], [74, 134, 198], dayFac), [122, 74, 62], goldFac * 0.65);
+  const skyBot = irMode
+    ? [34, 40, 46]
+    : mixRgb(mixRgb([22, 30, 48], [168, 206, 236], dayFac), [232, 146, 86], goldFac * 0.75);
+  const skyG = c.createLinearGradient(0, 0, 0, H * 0.44);
+  skyG.addColorStop(0, rgba(skyTop, 1));
+  skyG.addColorStop(1, rgba(skyBot, 1));
+  c.fillStyle = skyG;
+  c.fillRect(0, 0, W, H * 0.45);
+
+  // Subtle swaying Studio City hillside trees & silhouettes across Laurel Terrace Dr
+  const sway = Math.sin(nowSec * 1.1) * 2.5;
+  const hillCol = irMode ? [28, 32, 36] : mixRgb([16, 22, 34], [58, 76, 60], dayFac);
+  c.fillStyle = rgba(hillCol, 1);
+  c.beginPath();
+  c.moveTo(0, H * 0.44);
+  c.quadraticCurveTo(W * 0.25, H * 0.30, W * 0.52, H * 0.38);
+  c.quadraticCurveTo(W * 0.78, H * 0.28, W, H * 0.40);
+  c.lineTo(W, H * 0.48);
+  c.lineTo(0, H * 0.48);
+  c.closePath();
+  c.fill();
+
+  // Palm tree silhouette on the left
+  c.strokeStyle = rgba(irMode ? [22, 26, 30] : mixRgb([12, 16, 24], [48, 56, 46], dayFac), 0.9);
+  c.lineWidth = 4;
+  c.beginPath();
+  c.moveTo(W * 0.14, H * 0.46);
+  c.quadraticCurveTo(W * 0.13 + sway * 0.4, H * 0.28, W * 0.15 + sway, H * 0.15);
+  c.stroke();
+  for (let i = 0; i < 6; i++) {
+    const a = -Math.PI * 0.9 + (i / 5) * Math.PI * 1.3;
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(W * 0.15 + sway, H * 0.15);
+    c.quadraticCurveTo(
+      W * 0.15 + sway + Math.cos(a) * 22,
+      H * 0.15 + Math.sin(a) * 14 - 4,
+      W * 0.15 + sway + Math.cos(a) * 38,
+      H * 0.15 + Math.sin(a) * 22 + 8
+    );
+    c.stroke();
+  }
+
+  // 2. Street (Laurel Terrace Dr) + Occasional passing car headlights
+  const streetCol = irMode ? [38, 42, 46] : mixRgb([20, 24, 34], [82, 84, 88], dayFac);
+  c.fillStyle = rgba(streetCol, 1);
+  c.fillRect(0, H * 0.42, W, H * 0.11);
+
+  const carCycle = (nowSec * 0.08) % 1;
+  if (carCycle > 0.70 && carCycle < 0.92) {
+    const tCar = (carCycle - 0.70) / 0.22;
+    const carX = lerp(-40, W + 40, tCar);
+    const carY = H * 0.465;
+    c.fillStyle = irMode ? "rgba(180,190,200,0.85)" : rgba(mixRgb([38, 44, 58], [92, 98, 112], dayFac), 0.95);
+    c.fillRect(carX - 24, carY - 9, 48, 13);
+    c.fillRect(carX - 14, carY - 16, 26, 8);
+    if (isNight || irMode) {
+      const hl = c.createRadialGradient(carX + 26, carY - 2, 2, carX + 55, carY, 64);
+      hl.addColorStop(0, "rgba(255, 246, 210, 0.85)");
+      hl.addColorStop(1, "rgba(255, 246, 210, 0)");
+      c.fillStyle = hl;
+      c.beginPath(); c.arc(carX + 46, carY, 64, 0, Math.PI * 2); c.fill();
+    }
+  }
+
+  // 3. Front Lawn & Wide-Angle Perspective Driveway
+  const lawnCol = irMode ? [44, 48, 52] : mixRgb([18, 28, 26], [76, 108, 66], dayFac);
+  c.fillStyle = rgba(lawnCol, 1);
+  c.fillRect(0, H * 0.52, W, H * 0.48);
+
+  const driveCol = irMode ? [66, 70, 74] : mixRgb([28, 34, 46], [156, 148, 138], dayFac);
+  c.fillStyle = rgba(driveCol, 1);
+  c.beginPath();
+  c.moveTo(W * 0.24, H * 0.52);
+  c.lineTo(W * 0.58, H * 0.52);
+  c.lineTo(W * 0.98, H);
+  c.lineTo(W * 0.06, H);
+  c.closePath();
+  c.fill();
+
+  // Driveway expansion joints
+  c.strokeStyle = rgba(irMode ? [46, 50, 54] : [36, 40, 48], 0.34);
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(W * 0.17, H * 0.72); c.lineTo(W * 0.74, H * 0.72);
+  c.moveTo(W * 0.41, H * 0.52); c.lineTo(W * 0.50, H);
+  c.stroke();
+
+  // Front walkway curving toward porch on bottom-right
+  c.fillStyle = rgba(irMode ? [74, 78, 82] : mixRgb([34, 40, 52], [172, 162, 148], dayFac), 0.92);
+  c.beginPath();
+  c.moveTo(W * 0.64, H * 0.74);
+  c.lineTo(W * 1.00, H * 0.68);
+  c.lineTo(W * 1.00, H * 0.92);
+  c.lineTo(W * 0.74, H * 0.94);
+  c.closePath();
+  c.fill();
+
+  // Front Yard Picket Fence along the sidewalk
+  const fenceCol = irMode ? [138, 144, 150] : mixRgb([66, 74, 88], [228, 224, 216], dayFac);
+  c.strokeStyle = rgba(fenceCol, 0.88);
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(0, H * 0.54); c.lineTo(W * 0.25, H * 0.54);
+  c.moveTo(0, H * 0.58); c.lineTo(W * 0.25, H * 0.58);
+  c.moveTo(W * 0.58, H * 0.54); c.lineTo(W, H * 0.54);
+  c.moveTo(W * 0.58, H * 0.58); c.lineTo(W, H * 0.58);
+  c.stroke();
+  for (let px = 6; px < W; px += 12) {
+    if (px > W * 0.25 && px < W * 0.58) continue;
+    c.beginPath();
+    c.moveTo(px, H * 0.50); c.lineTo(px, H * 0.60);
+    c.stroke();
+  }
+
+  // 4. Front Porch Light Warm Spill (bottom-right)
+  if (porchGlow > 0.02) {
+    c.save();
+    c.globalCompositeOperation = "screen";
+    const pg = c.createRadialGradient(W * 0.94, H * 0.76, 8, W * 0.88, H * 0.80, W * 0.44);
+    const pCol = irMode ? [185, 192, 198] : [255, 198, 118];
+    pg.addColorStop(0.0, rgba(pCol, 0.62 * porchGlow * (1 - 0.55 * dayFac)));
+    pg.addColorStop(0.5, rgba(pCol, 0.22 * porchGlow * (1 - 0.55 * dayFac)));
+    pg.addColorStop(1.0, rgba(pCol, 0));
+    c.fillStyle = pg;
+    c.fillRect(0, 0, W, H);
+    c.restore();
+  }
+
+  // 5. Christmas Multicolor Lights along the Front Fence when enabled!
+  if (state.christmasGlow > 0.02) {
+    const cg = state.christmasGlow;
+    const xCols = [
+      [255, 68, 82], [58, 232, 128], [255, 202, 64], [76, 178, 255], [228, 108, 255]
+    ];
+    c.save();
+    c.globalCompositeOperation = "screen";
+    let bi = 0;
+    for (let px = 10; px < W; px += 22) {
+      if (px > W * 0.25 && px < W * 0.58) continue;
+      const py = H * 0.515 + Math.sin(bi * 0.9) * 2.5;
+      const tw = 0.70 + 0.30 * Math.sin(nowSec * 3.1 + bi * 1.1);
+      const col = irMode ? [225, 232, 238] : xCols[bi % xCols.length];
+      const bg = c.createRadialGradient(px, py, 1, px, py, 14);
+      bg.addColorStop(0, rgba(col, 0.85 * tw * cg));
+      bg.addColorStop(1, rgba(col, 0));
+      c.fillStyle = bg;
+      c.beginPath(); c.arc(px, py, 14, 0, Math.PI * 2); c.fill();
+      c.fillStyle = rgba([255, 252, 240], 0.95 * tw * cg);
+      c.beginPath(); c.arc(px, py, 2.2, 0, Math.PI * 2); c.fill();
+      bi++;
+    }
+    c.restore();
+  }
+
+  // 6. Reolink Built-in LED Spotlight Flood
+  if (spot > 0.01) {
+    c.save();
+    c.globalCompositeOperation = "screen";
+    const sg = c.createRadialGradient(W * 0.52, H * 0.86, 18, W * 0.48, H * 0.72, W * 0.58);
+    sg.addColorStop(0.0, `rgba(236, 246, 255, ${0.62 * spot})`);
+    sg.addColorStop(0.45, `rgba(214, 234, 255, ${0.26 * spot})`);
+    sg.addColorStop(1.0, "rgba(214, 234, 255, 0)");
+    c.fillStyle = sg;
+    c.fillRect(0, 0, W, H);
+    c.restore();
+  }
+
+  // 7. Live Weather Rain Streaks if raining in Studio City
+  if (state.weather.isRaining) {
+    c.save();
+    c.strokeStyle = "rgba(196, 224, 255, 0.35)";
+    c.lineWidth = 1.2;
+    for (let i = 0; i < 42; i++) {
+      const rx = ((i * 97 + nowSec * 120) % (W + 40)) - 20;
+      const ry = ((i * 53 + nowSec * 460) % (H + 30)) - 15;
+      c.beginPath();
+      c.moveTo(rx, ry);
+      c.lineTo(rx - 5, ry + 16);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  // 8. Siren Red/Blue Security Strobe
+  if (camCfg.sirenActive) {
+    const strobe = Math.sin(nowSec * 14) > 0;
+    c.fillStyle = strobe ? "rgba(255, 42, 42, 0.18)" : "rgba(48, 136, 255, 0.18)";
+    c.fillRect(0, 0, W, H);
+  }
+
+  // 9. Wide-angle security camera lens vignette + subtle scanline texture
+  const vig = c.createRadialGradient(W * 0.5, H * 0.5, W * 0.24, W * 0.5, H * 0.5, W * 0.66);
+  vig.addColorStop(0, "rgba(0,0,0,0)");
+  vig.addColorStop(1, "rgba(0,0,0,0.48)");
+  c.fillStyle = vig;
+  c.fillRect(0, 0, W, H);
+
+  if (irMode) {
+    c.fillStyle = "rgba(255, 255, 255, 0.03)";
+    for (let y = 0; y < H; y += 3) c.fillRect(0, y, W, 1);
+  }
+}
 
 // --------------------------------------------------------------------------
 // Room Light Sensors (ONLY way wall-switch-only fixtures change state!)
@@ -2671,6 +3312,7 @@ syncUI();
 syncClimateUI();
 syncSprinklersUI();
 syncAudioUI();
+syncCameraUI();
 syncSensorsUI();
 syncHomeSettingsUI();
 tryLoadRepoConfig();

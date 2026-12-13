@@ -47,8 +47,12 @@
     </button>
   </div>
 
-  <!-- Bottom Center: Home Automation Dock (Climate, Sprinklers, Audio, Master Power) -->
+  <!-- Bottom Center: Home Automation Dock (Camera, Climate, Sprinklers, Audio, Master Power) -->
   <div class="floating-dock dock-bottom" id="homeAutoDock">
+    <button class="squircle-tile auto-tile" id="cameraTileBtn" aria-label="Reolink Front Yard Camera">
+      <span class="tile-icon">📹</span>
+      <span class="tile-label" id="cameraTileLabel">Front Cam</span>
+    </button>
     <button class="squircle-tile auto-tile" id="climateTileBtn" aria-label="Thermostat &amp; Temperatures">
       <span class="tile-icon">🌡️</span>
       <span class="tile-label" id="climateTileLabel">71° / --°</span>
@@ -339,6 +343,14 @@
     </div>
 
     <div class="home-systems-grid">
+      <button class="system-card" id="openCameraBtn">
+        <span class="sys-icon">📹</span>
+        <div class="sys-info">
+          <strong>Reolink Front Yard</strong>
+          <span class="muted" id="sysCamSub">Live 4K HD · Spotlight Off</span>
+        </div>
+        <span class="sys-arrow">›</span>
+      </button>
       <button class="system-card" id="openBhyveBtn">
         <span class="sys-icon">💧</span>
         <div class="sys-info">
@@ -384,6 +396,63 @@
       </div>
       <div class="presets-list" id="homePresetsList"></div>
     </div>
+  </section>
+
+  <!-- On-Demand Reolink Front Yard Camera Live Feed Sheet -->
+  <section class="floating-sheet camera-sheet" id="cameraSheet" aria-hidden="true">
+    <div class="sheet-header">
+      <div class="sheet-title-row">
+        <span class="cam-live-dot" aria-hidden="true"></span>
+        <div>
+          <h2>Reolink · Front Yard</h2>
+          <p class="muted" id="camStatusText">LIVE · 4K HD · Driveway &amp; Porch</p>
+        </div>
+      </div>
+      <div class="sheet-header-right">
+        <button class="mini-btn" id="camSnapshotBtn" title="Save snapshot">📷</button>
+        <button class="close-btn" data-close aria-label="Close">✕</button>
+      </div>
+    </div>
+
+    <div class="reolink-stage" id="reolinkStage">
+      <canvas id="reolinkCanvas" width="640" height="360"></canvas>
+      <div class="reolink-osd-tl">
+        <span class="osd-live-pill"><span class="osd-rec-dot"></span>LIVE</span>
+        <span class="osd-meta" id="camBitrateLabel">4K · 25fps · 4.1 Mbps</span>
+      </div>
+      <div class="reolink-osd-tr" id="camTimestampLabel">12/12/2026 3:48:00 PM</div>
+      <div class="reolink-osd-bl">
+        <span class="osd-brand">REOLINK</span>
+        <span class="osd-ai-pill" id="camAiBadge">Driveway Clear</span>
+      </div>
+      <div class="cam-shutter-flash" id="camShutterFlash"></div>
+    </div>
+
+    <div class="cam-controls-row">
+      <button class="cam-action-btn" id="camSpotlightBtn" aria-pressed="false">
+        <span>🔦</span>
+        <span id="camSpotlightLabel">Spotlight</span>
+      </button>
+      <button class="cam-action-btn" id="camMicBtn" aria-pressed="false">
+        <span>🎙️</span>
+        <span id="camMicLabel">Talk</span>
+      </button>
+      <button class="cam-action-btn" id="camSirenBtn" aria-pressed="false">
+        <span>🚨</span>
+        <span id="camSirenLabel">Siren</span>
+      </button>
+    </div>
+
+    <div class="theme-row">
+      <span class="muted">Night Vision</span>
+      <div class="segmented" role="group" aria-label="Camera night vision mode">
+        <button class="seg-btn active" data-cam-vision="auto">Auto</button>
+        <button class="seg-btn" data-cam-vision="ir">IR B&amp;W</button>
+        <button class="seg-btn" data-cam-vision="color">ColorX</button>
+      </div>
+    </div>
+
+    <p class="cam-stream-note">Mockup feed · Ready for Reolink RTSP / go2rtc / Home Assistant WebRTC</p>
   </section>
 
   <!-- On-Demand Room Light Sensors Sheet (Only way to change wall-switch-only lights) -->
