@@ -173,15 +173,15 @@ const DEFAULT_ROOM_DEFS = [
         kind: "string_lights",
         onOffOnly: true,
         strands: [
-          [1.68, 3.45, 7.25, 3.25, 9,  0.00, -0.20],
-          [7.25, 3.25, 1.68, 2.10, 10, 0.06, -0.18],
-          [1.68, 2.10, 7.25, 1.25, 10, -0.04, -0.18],
-          [7.25, 1.25, 1.68, -0.10, 10, 0.04, -0.16],
+          [3.60, -0.10, 3.70,  3.55, 10, -0.12, 0.00],
+          [3.70,  3.55, 5.55,  0.35, 10,  0.00,-0.16],
+          [5.55,  0.35, 7.35,  3.55, 10,  0.00,-0.16],
+          [7.35,  3.55, 7.45, -0.10, 10,  0.12, 0.00],
         ],
         pts: [
-          [4.50, 3.10, 3.8],
-          [4.45, 1.95, 4.2],
-          [4.45, 0.70, 4.0],
+          [4.20, 1.95, 3.8],
+          [5.55, 1.45, 4.0],
+          [6.90, 1.95, 3.8],
         ],
         hex: "#ffc678",
         brightness: 0.92,
@@ -201,7 +201,7 @@ const WINDOWS = [
   { room: "Primary_Bedroom", side: "W", x0: -11.9, y0: 4.60, x1: -11.9, y1: 6.00, panes: 3 },
   { room: "Primary_Bedroom", side: "S", x0: -10.45, y0: 3.05, x1: -9.25, y1: 3.05, panes: 3 },
   { room: "Bathroom_1",      side: "N", x0: -3.70, y0: 7.50, x1: -2.40, y1: 7.50, panes: 2 },
-  { room: "Bedroom_2",       side: "N", x0: 0.40,  y0: 7.50, x1: 1.90,  y1: 7.50, panes: 3 },
+  { room: "Bedroom_2",       side: "N", x0: -0.82, y0: 7.50, x1: 0.68,  y1: 7.50, panes: 3 },
   { room: "Bedroom_2",       side: "E", x0: 3.50,  y0: 4.40, x1: 3.50,  y1: 5.50, panes: 2 },
   { room: "Living_Room",     side: "W", x0: -6.15, y0: -0.90, x1: -6.15, y1: 0.45, panes: 3 },
   { room: "Living_Room",     side: "E", x0: 1.50,  y0: -0.40, x1: 1.50,  y1: 2.75, panes: 4 },
@@ -387,6 +387,15 @@ function hydrateRooms(defs) {
     if (ov && Array.isArray(ov.fixtures)) {
       if (!migratedFromV6) {
         srcFixtures = ov.fixtures;
+        // Ensure the backyard string lights pick up the new M-shaped layout even in cached v10 storage
+        if (def.id === "Backyard_Patio") {
+          const defStrings = def.fixtures.find(df => df.id === "strings");
+          if (defStrings) {
+            srcFixtures = srcFixtures.map(fx => fx.id === "strings"
+              ? { ...fx, strands: defStrings.strands, pts: defStrings.pts }
+              : fx);
+          }
+        }
         // Ensure the dining room fairy lights move up off the south wall even in cached v10 storage
         if (def.id === "Dining_Room") {
           srcFixtures = srcFixtures.map(fx => {
@@ -2351,11 +2360,11 @@ function drawScene() {
     const cg = state.christmasGlow;
     const tx = -0.78, ty = -0.58;
     const xmasCols = [
-      [235, 16, 36],   // Deep Ruby Red
-      [14, 200, 68],   // Rich Emerald Green
-      [245, 162, 10],  // Deep Warm Gold
-      [18, 118, 248],  // Deep Sapphire Blue
-      [196, 26, 238],  // Rich Berry Magenta
+      [232, 44, 24],   // Vintage Warm C9 Red
+      [54, 178, 52],   // Vintage Warm Pine Green
+      [246, 168, 28],  // Warm Incandescent Gold
+      [38, 126, 214],  // Vintage Warm Cobalt Blue
+      [238, 102, 26],  // Warm Vintage C9 Orange
     ];
 
     const lr = state.rooms.find(r => r.id === "Living_Room");
