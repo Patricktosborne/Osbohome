@@ -86,7 +86,7 @@ const DEFAULT_ROOM_DEFS = [
       },
       { id: "tripod",       name: "Living Room Front Chair", haEntity: "light.living_room_living_room_front_chair", pts: [[-5.4, -0.7, 2.9]], on: true },
       { id: "piano_light",  name: "Piano Lamp",              haEntity: "light.living_room_piano_lamp",              pts: [[0.52, 2.95, 2.8]], hex: "#ffe0b0", brightness: 0.88, on: true },
-      { id: "tv",           name: "Living Room TV",          kind: "tv",                                            pts: [[-2.38, -0.98, 3.8]], on: true },
+      { id: "tv",           name: "Living Room TV",          kind: "tv", readOnly: true,                              pts: [[-2.38, -0.98, 3.8]], on: false },
       { id: "mantle_fairy", name: "Mantle Fairy Plug",       kind: "fairy", strand: [-3.20, -0.94, -1.55, -0.94, 9, -2.38, -0.55], pts: [[-2.38, -0.94, 2.2]], hex: "#ffd484", brightness: 0.90, on: false },
       { id: "piano_fairy",  name: "Piano Fairy Plug",        kind: "fairy", strand: [-0.14,  3.02,  1.18,  3.02, 8,  0.52,  2.65], pts: [[ 0.52,  3.02, 2.1]], hex: "#ffd484", brightness: 0.90, on: false },
     ],
@@ -418,6 +418,7 @@ function hydrateRooms(defs) {
         strand: f.strand || null,
         strands: f.strands || null,
         onOffOnly: !!f.onOffOnly,
+        readOnly: !!f.readOnly || f.kind === "tv",
         wallSwitchOnly: !!f.wallSwitchOnly,
         pts: f.pts,
         hex: fHex,
@@ -2405,7 +2406,7 @@ function drawScene() {
   // Subtle unlit marker dots for controllable OFF lights (so you can see & click them to turn ON) + tap feedback ring
   for (const r of state.rooms) {
     for (const f of r.fixtures) {
-      if (f.wallSwitchOnly || f.kind === "string_lights" || f.curBright > 0.04) continue;
+      if (f.wallSwitchOnly || f.readOnly || f.kind === "string_lights" || f.curBright > 0.04) continue;
       for (const [lx, ly] of (f.pts || [])) {
         ctx.save();
         ctx.fillStyle = dayFac > 0.35 ? "rgba(42, 36, 30, 0.28)" : "rgba(180, 198, 232, 0.22)";
@@ -2656,7 +2657,7 @@ function restoreFixtureOn(f, room) {
 }
 
 function setRoomAllFixtures(room, on) {
-  const controllable = room.fixtures.filter(f => !f.wallSwitchOnly);
+  const controllable = room.fixtures.filter(f => !f.wallSwitchOnly && !f.readOnly);
   controllable.forEach(f => {
     if (on) {
       restoreFixtureOn(f, room);
@@ -3147,10 +3148,10 @@ canvas.addEventListener("click", (e) => {
     const tapX = wx, tapY = wy;
     clearTimeout(singleTapTimer);
     singleTapTimer = setTimeout(() => {
-      // Check if user clicked directly on a light fixture in this room (within 0.62m)
+      // Check if user clicked directly on a controllable light fixture in this room (within 0.62m)
       let bestFx = null, bestPt = null, bestDist = 0.62;
       for (const f of hit.fixtures) {
-        if (f.wallSwitchOnly || !f.pts) continue;
+        if (f.wallSwitchOnly || f.readOnly || !f.pts) continue;
         for (const pt of f.pts) {
           const d = Math.hypot(tapX - pt[0], tapY - pt[1]);
           if (d < bestDist) {
@@ -3177,8 +3178,8 @@ canvas.addEventListener("click", (e) => {
         lightTapPulse.col = bestFx.on ? [pRgb.r, pRgb.g, pRgb.b] : [200, 212, 232];
         lightTapPulse.alpha = 1.0;
       } else {
-        // Clicking empty space in a room -> toggle whole room OFF (if any on) or ON (restoring every light's last setting)!
-        const turnOn = !hit.fixtures.some(f => !f.wallSwitchOnly && f.on);
+        // Clicking empty space in a room -> toggle whole room OFF (if any controllable light on) or ON!
+        const turnOn = !hit.fixtures.some(f => !f.wallSwitchOnly && !f.readOnly && f.on);
         setRoomAllFixtures(hit, turnOn);
         hit.tapFlash = 1.0;
       }
@@ -3201,7 +3202,7 @@ function buildConfigPayload() {
         id: f.id, name: f.name, kind: f.kind || "light", haEntity: f.haEntity || "",
         z: typeof f.z === "number" ? Number(f.z.toFixed(2)) : 2.4,
         strand: f.strand || null, strands: f.strands || null,
-        onOffOnly: !!f.onOffOnly, wallSwitchOnly: !!f.wallSwitchOnly,
+        onOffOnly: !!f.onOffOnly, readOnly: !!f.readOnly, wallSwitchOnly: !!f.wallSwitchOnly,
         pts: f.pts, on: f.on, hex: f.hex || r.hex, brightness: typeof f.brightness === "number" ? f.brightness : r.brightness,
       })),
     };
@@ -3370,7 +3371,7 @@ function syncTimeDisplays() {
 function getSelectedFixture() {
   const sel = getSelectedRoom();
   if (!sel || !state.selectedFixtureId) return null;
-  return sel.fixtures.find(f => f.id === state.selectedFixtureId && !f.wallSwitchOnly && !f.onOffOnly) || null;
+  return sel.fixtures.find(f => f.id === state.selectedFixtureId && !f.wallSwitchOnly && !f.onOffOnly && !f.readOnly) || null;
 }
 
 function renderFixtureList(room) {
@@ -3378,7 +3379,7 @@ function renderFixtureList(room) {
   for (let i = 0; i < room.fixtures.length; i++) {
     const f = room.fixtures[i];
     const row = document.createElement("div");
-    const canColor = !f.wallSwitchOnly && !f.onOffOnly;
+    const canColor = !f.wallSwitchOnly && !f.onOffOnly && !f.readOnly;
     const isSel = state.selectedFixtureId === f.id && canColor;
     row.className = "fixture-row" + ((canColor || f.onOffOnly) ? " clickable" : "") + (isSel ? " selected" : "");
     const dotCol = f.wallSwitchOnly
@@ -3416,6 +3417,14 @@ function renderFixtureList(room) {
         room.on = room.fixtures.some(fx => fx.on);
         syncUI();
       });
+    } else if (f.readOnly) {
+      row.innerHTML = `
+        <div class="fixture-left">
+          <span class="fixture-color-dot" style="background:${f.on ? "#7ec8ff" : "var(--switch-off)"};${f.on ? "box-shadow:0 0 8px #7ec8ff;" : ""}"></span>
+          <span class="fixture-name">${f.name}</span>
+        </div>
+        <span class="wall-switch-badge ${f.on ? "sensed-on" : ""}" title="Status-only display from Home Assistant">📺 ${f.on ? "On" : "Off"}</span>
+      `;
     } else if (f.wallSwitchOnly) {
       row.classList.add("clickable");
       row.innerHTML = `
@@ -3690,7 +3699,7 @@ document.querySelectorAll(".scene-pill[data-scene]").forEach(btn => {
         r.brightness = cfg[1];
         r.hex = cfg[2].toUpperCase();
         r.fixtures.forEach(f => {
-          if (f.wallSwitchOnly) return;
+          if (f.wallSwitchOnly || f.readOnly) return;
           f.on = cfg[0];
           if (!f.onOffOnly) {
             f.brightness = cfg[1];

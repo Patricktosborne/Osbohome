@@ -356,7 +356,7 @@
         const rm = state.rooms.find(r => r.id === roomId);
         const fx = rm && rm.fixtures.find(f => f.id === fxId);
         if (!fx) continue;
-        const isOn = ent.state === "on" || ent.state === "playing" || ent.state === "idle";
+        const isOn = ent.state === "on" || ent.state === "playing" || ent.state === "idle" || ent.state === "paused";
         fx.on = isOn;
         if (typeof attrs.brightness === "number") {
           fx.brightness = Math.max(0.05, Math.min(1, attrs.brightness / 255));
@@ -464,7 +464,7 @@
     // Osbohome -> HA Service Calls
     // ----------------------------------------------------------------------
     pushFixture(room, fx, immediate = false) {
-      if (this.status !== "connected" || !room || !fx || fx.wallSwitchOnly) return;
+      if (this.status !== "connected" || !room || !fx || fx.wallSwitchOnly || fx.readOnly) return;
       const eid = this.map.fixtures[`${room.id}::${fx.id}`];
       if (!eid) return;
       const domain = eid.split(".")[0];
