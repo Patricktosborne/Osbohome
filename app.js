@@ -8,8 +8,8 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v9";
-const PREV_STORAGE_KEY = "osbohome_latest_config_v8";
+const STORAGE_KEY = "osbohome_latest_config_v10";
+const PREV_STORAGE_KEY = "osbohome_latest_config_v9";
 const PRESETS_KEY = "osbohome_saved_presets_v1";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
@@ -58,7 +58,7 @@ const DEFAULT_ROOM_DEFS = [
       { id: "hue_color_eli",   name: "Hue Color Eli",             haEntity: "light.boys_room_hue_color_eli",          pts: [[-0.68, 5.22, 2.9]], on: false },
       { id: "nightstand_lamp", name: "Nightstand Lamp (1200lm)",  haEntity: "light.boys_room_garage_1200_lumen_spot", pts: [[ 1.16, 3.94, 3.0]], on: false },
       { id: "lightstrip_eli",  name: "Hue Lightstrip Eli",        haEntity: "light.boys_room_hue_lightstrip_eli",     pts: [[ 1.16, 4.22, 2.6]], on: false },
-      { id: "kids_strings",    name: "Kids Colorful String Lights", kind: "colorful_strings", strand: [3.34, 7.15, 3.34, 3.85, 11, 2.55, 5.50], pts: [[2.55, 5.50, 3.2]], hex: "#ff9de2", brightness: 0.90, on: true },
+      { id: "kids_strings",    name: "Kids Colorful String Lights", kind: "colorful_strings", strand: [3.34, 7.15, 3.34, 3.85, 11, 2.55, 5.50], pts: [[2.55, 5.50, 3.2]], hex: "#ff9de2", brightness: 0.90, on: false },
     ],
     brightness: 0.85, hex: "#ffe2bd",
   },
@@ -86,8 +86,8 @@ const DEFAULT_ROOM_DEFS = [
       { id: "tripod",       name: "Living Room Front Chair", haEntity: "light.living_room_living_room_front_chair", pts: [[-5.4, -0.7, 2.9]], on: true },
       { id: "piano_light",  name: "Piano Lamp",              haEntity: "light.living_room_piano_lamp",              pts: [[0.52, 2.95, 2.8]], hex: "#ffe0b0", brightness: 0.88, on: true },
       { id: "tv",           name: "Living Room TV",          kind: "tv",                                            pts: [[-2.38, -0.98, 3.8]], on: true },
-      { id: "mantle_fairy", name: "Mantle Fairy Plug",       kind: "fairy", strand: [-3.20, -0.94, -1.55, -0.94, 9, -2.38, -0.55], pts: [[-2.38, -0.94, 2.2]], hex: "#ffd484", brightness: 0.90, on: true },
-      { id: "piano_fairy",  name: "Piano Fairy Plug",        kind: "fairy", strand: [-0.14,  3.02,  1.18,  3.02, 8,  0.52,  2.65], pts: [[ 0.52,  3.02, 2.1]], hex: "#ffd484", brightness: 0.90, on: true },
+      { id: "mantle_fairy", name: "Mantle Fairy Plug",       kind: "fairy", strand: [-3.20, -0.94, -1.55, -0.94, 9, -2.38, -0.55], pts: [[-2.38, -0.94, 2.2]], hex: "#ffd484", brightness: 0.90, on: false },
+      { id: "piano_fairy",  name: "Piano Fairy Plug",        kind: "fairy", strand: [-0.14,  3.02,  1.18,  3.02, 8,  0.52,  2.65], pts: [[ 0.52,  3.02, 2.1]], hex: "#ffd484", brightness: 0.90, on: false },
     ],
     brightness: 0.90, hex: "#ffd8a8",
   },
@@ -106,7 +106,7 @@ const DEFAULT_ROOM_DEFS = [
     rect: [-0.05, -5.80, 3.50, -1.18],
     fixtures: [
       { id: "pendant",      name: "Drum Pendant",      haEntity: "light.dining_room_hue_color_downlight_1", pts: [[1.7, -3.5, 4.0]], on: true },
-      { id: "dining_fairy", name: "Window Fairy Plug", kind: "fairy", strand: [0.68, -5.72, 2.62, -5.72, 10, 1.65, -5.20], pts: [[1.65, -5.72, 2.3]], hex: "#ffd484", brightness: 0.90, on: true },
+      { id: "dining_fairy", name: "Window Fairy Plug", kind: "fairy", strand: [0.68, -5.72, 2.62, -5.72, 10, 1.65, -5.20], pts: [[1.65, -5.72, 2.3]], hex: "#ffd484", brightness: 0.90, on: false },
     ],
     brightness: 0.85, hex: "#ffd49e",
   },
@@ -183,7 +183,7 @@ const DEFAULT_ROOM_DEFS = [
         ],
         hex: "#ffc678",
         brightness: 0.92,
-        on: true,
+        on: false,
       },
       { id: "fence_light",    name: "Fence Light",              haEntity: "light.back_yard_fence_light",                  pts: [[5.20, 7.55, 3.2]], hex: "#ffd08a", brightness: 0.90, on: true },
       { id: "lily_wall",      name: "Hue Lily Garden Wall",     haEntity: "light.back_yard_hue_lily_outdoor_garden_wall", pts: [[8.20, 7.55, 3.2]], hex: "#ffd08a", brightness: 0.90, on: true },
