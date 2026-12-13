@@ -15,9 +15,40 @@
   --pill-bg: rgba(28, 26, 23, 0.08);
   --switch-off: #bfb8ad;
   --scrim: rgba(16, 14, 10, 0.14);
-  --clock-text: rgba(255, 252, 246, 0.96);
-  --clock-sub: rgba(255, 248, 238, 0.82);
-  --clock-shadow: 0 3px 18px rgba(0, 0, 0, 0.45);
+  --clock-text: rgba(24, 24, 27, 0.88);
+  --clock-sub: rgba(34, 34, 38, 0.72);
+  --clock-shadow: 0 2px 14px rgba(255, 252, 244, 0.22);
+}
+
+/* Daylight Dark Mode for floating corner buttons, presets & activity pills */
+html[data-theme="light"] .squircle-tile,
+html[data-theme="light"] .preset-wide-btn,
+html[data-theme="light"] .hero-activity-pill,
+html[data-theme="light"] .xmas-dropdown {
+  background: rgba(30, 32, 36, 0.74);
+  color: rgba(244, 246, 250, 0.94);
+  border: none;
+  box-shadow: 0 10px 26px rgba(18, 16, 12, 0.22);
+}
+
+html[data-theme="light"] .squircle-tile:hover,
+html[data-theme="light"] .preset-wide-btn:hover,
+html[data-theme="light"] .hero-activity-pill:hover {
+  background: rgba(26, 28, 32, 0.88);
+}
+
+html[data-theme="light"] .preset-add-btn {
+  background: rgba(30, 32, 36, 0.54);
+  color: rgba(232, 236, 244, 0.84);
+}
+
+html[data-theme="light"] .xmas-drop-label,
+html[data-theme="light"] .hap-title {
+  color: rgba(244, 246, 250, 0.94);
+}
+
+html[data-theme="light"] .hap-sub {
+  color: rgba(206, 212, 224, 0.78);
 }
 
 html[data-theme="dark"] {
@@ -87,8 +118,9 @@ html, body {
   z-index: 20;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: var(--tr-gap, 8px);
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--tr-gap, 6px);
   pointer-events: none;
   transition: top 0.42s cubic-bezier(0.22, 1, 0.36, 1),
               right 0.42s cubic-bezier(0.22, 1, 0.36, 1);
@@ -101,29 +133,31 @@ html, body {
   max-width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: var(--tr-sub-gap, 3px);
-  opacity: 0.82;
+  align-items: stretch;
+  gap: var(--tr-sub-gap, 4px);
+  opacity: 0.92;
   pointer-events: none;
   transition: opacity 0.28s ease;
 }
 
 .driveway-clock {
-  text-align: right;
+  text-align: center;
+  width: 100%;
   max-width: 100%;
   padding: 0;
 }
 
 .hero-sub-row {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 5px;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
   white-space: nowrap;
   max-width: 100%;
   overflow: hidden;
   pointer-events: none;
-  margin-top: 0;
+  margin-top: 2px;
 }
 
 .hero-date-btn {
@@ -268,8 +302,8 @@ html, body {
   font-size: clamp(3.6rem, 9.5vw, 5.8rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-  line-height: 0.94;
+  letter-spacing: -0.055em;
+  line-height: 0.84;
   text-shadow: var(--clock-shadow);
   white-space: nowrap;
 }

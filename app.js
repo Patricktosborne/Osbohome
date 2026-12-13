@@ -1096,8 +1096,9 @@ function positionDrivewayClock() {
   if (!stack || !view.vw || !view.vh) return;
 
   // Compute exact screen bounding box of the open backyard corner (x: 3.50..10.15, y: -0.36..7.50)
-  // Scales EVERYTHING (clock, date/weather, music pill, 3 buttons, preset) proportionally inside boxW x boxH
-  // so it NEVER overflows over the Boys Room or Playroom — even on compact iPhone landscape screens!
+  // Shape the clock + weather + buttons as a true SQUARE (S x S):
+  //   - Top half (~50%): Bold time spanning the full width S of the buttons below
+  //   - Bottom half (~50%): Weather/date + active pills + 3 buttons + Save Preset
   const c0 = worldToScreen(3.50,  7.50);
   const c1 = worldToScreen(10.15, 7.50);
   const c2 = worldToScreen(10.15, -0.36);
@@ -1109,24 +1110,28 @@ function positionDrivewayClock() {
   const boxW      = Math.max(96, Math.round(boxRight - boxLeft - 10));
   const boxH      = Math.max(96, Math.round(boxBottom - boxTop - 6));
 
+  // True square S x S fitted inside the backyard pocket
+  const S = Math.max(96, Math.round(Math.min(boxW, boxH)));
+
   const rightPad = Math.max(8, Math.round(view.vw - boxRight));
-  const topPx = Math.max(6, Math.round(boxTop - Math.min(6, boxH * 0.025)));
+  const topPx = Math.max(6, Math.round(boxTop - Math.min(6, S * 0.02)));
 
   stack.style.top = `${topPx}px`;
   stack.style.right = `${rightPad}px`;
-  stack.style.width = `${boxW}px`;
-  stack.style.maxWidth = `${boxW}px`;
+  stack.style.width = `${S}px`;
+  stack.style.maxWidth = `${S}px`;
+  stack.style.minHeight = `${S}px`;
 
-  // Fit-constrained sizing using BOTH boxW and boxH so short iPhone landscape viewports stay crisp & inside the box
-  const fitRef = Math.min(boxW, boxH * 0.92);
-  const clockPx = clamp(Math.round(Math.min(boxW * 0.34, boxH * 0.30)), 24, 148);
-  const subPx   = clamp(Math.round(Math.min(boxW * 0.044, boxH * 0.048)), 8, 20);
-  const tileH   = clamp(Math.round(Math.min(boxW * 0.22, boxH * 0.19)), 28, 86);
-  const presetH = clamp(Math.round(tileH * 0.56), 20, 44);
-  const iconSz  = clamp(Math.round(tileH * 0.33), 11, 26);
-  const lblSz   = clamp(Math.round(Math.min(tileH * 0.19, boxW * 0.042)), 8, 13);
-  const gapPx   = clamp(Math.round(fitRef * 0.024), 3, 10);
-  const btnGap  = clamp(Math.round(boxW * 0.028), 4, 10);
+  // Top half of square: big time matching full width S (~44% of S)
+  // Bottom half of square: date/weather + 3 buttons + preset bar
+  const clockPx = clamp(Math.round(S * 0.43), 36, 176);
+  const subPx   = clamp(Math.round(S * 0.050), 8, 19);
+  const tileH   = clamp(Math.round(S * 0.23), 26, 86);
+  const presetH = clamp(Math.round(S * 0.13), 18, 44);
+  const iconSz  = clamp(Math.round(tileH * 0.34), 11, 26);
+  const lblSz   = clamp(Math.round(Math.min(tileH * 0.19, S * 0.042)), 8, 13);
+  const gapPx   = clamp(Math.round(S * 0.024), 3, 10);
+  const btnGap  = clamp(Math.round(S * 0.032), 4, 12);
   const tileRad = clamp(Math.round(tileH * 0.26), 9, 18);
 
   const timeEl = document.getElementById("heroClock");
@@ -1140,7 +1145,7 @@ function positionDrivewayClock() {
   stack.style.setProperty("--tr-icon-sz", `${iconSz}px`);
   stack.style.setProperty("--tr-lbl-sz", `${lblSz}px`);
   stack.style.setProperty("--tr-gap", `${gapPx}px`);
-  stack.style.setProperty("--tr-sub-gap", `${Math.max(1, Math.round(gapPx * 0.4))}px`);
+  stack.style.setProperty("--tr-sub-gap", `${Math.max(2, Math.round(gapPx * 0.6))}px`);
   stack.style.setProperty("--tr-btn-gap", `${btnGap}px`);
   stack.style.setProperty("--tr-tile-rad", `${tileRad}px`);
   stack.style.setProperty("--tr-pill-pad", tileH < 40 ? "2px 6px" : "4px 9px 4px 6px");
