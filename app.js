@@ -462,9 +462,9 @@ const state = {
   christmasOn: true,
   christmasGlow: 1.0,
   camera: {
-    x: -8.32,
-    y: -1.32,
-    angleRad: 132 * Math.PI / 180,
+    x: -7.90,
+    y: -0.95,
+    angleRad: 138 * Math.PI / 180,
     spotlightOn: false,
     spotlightGlow: 0,
     visionMode: "auto", // auto | ir | color
