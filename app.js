@@ -1294,12 +1294,14 @@ function drawScene() {
   ctx.fill();
 
   // Window-mullion sunbeams + warm sunlight bounce light (GI) inside sunlit rooms
+  const roomSunBounce = {};
+  let activeBeamLen = 0;
   if (sunVisible && sunStrength > 0.03) {
     // Low sun -> long sweeping beams (up to 5.8m); High midday sun -> short tight sill beams (~0.7-0.9m)
     const beamLen = clamp(2.2 / Math.max(0.24, Math.tan(Math.max(8, elVis) * Math.PI / 180)), 0.68, 5.8);
+    activeBeamLen = beamLen;
     let bounceColor = mixRgb(mixRgb([255, 150, 62], [255, 96, 28], isEvening), [255, 232, 192], smoothstep(8, 48, elVis));
     bounceColor = mixRgb(bounceColor, [255, 86, 22], sunsetPeak * 0.55);
-    const roomSunBounce = {};
 
     for (const w of WINDOWS) {
       const inward =
@@ -1499,14 +1501,24 @@ function drawScene() {
       for (const L of topLights) {
         drawRayShadowFromPoint(f, L.lx, L.ly, L.lz, L.influence * norm);
       }
-    } else if (sunVisible && sunStrength > 0.08) {
-      // Directional sunlight shadow based on solar elevation
-      const sunDist = 14.0;
-      const sunZ = Math.max(1.2, Math.tan(Math.max(8, elVis) * Math.PI / 180) * sunDist);
-      drawRayShadowFromPoint(f, fcx - rayX * sunDist, fcy - rayY * sunDist, sunZ, 0.72 * sunStrength);
+    } else if (sunVisible && sunStrength > 0.08 && rm && roomSunBounce[rm.id]) {
+      // Only cast directional sunlight shadows if direct sun is actually reaching this furniture near the window beam!
+      const sb = roomSunBounce[rm.id];
+      const distFromWin = Math.hypot(fcx - sb.wx, fcy - sb.wy);
+      const directHit = clamp(1 - (distFromWin - activeBeamLen * 0.65) / Math.max(1.2, activeBeamLen * 0.75), 0, 1);
+      if (directHit > 0.15) {
+        const sunDist = 14.0;
+        const sunZ = Math.max(1.2, Math.tan(Math.max(8, elVis) * Math.PI / 180) * sunDist);
+        drawRayShadowFromPoint(f, fcx - rayX * sunDist, fcy - rayY * sunDist, sunZ, 0.62 * sunStrength * sb.weight * directHit, 0.28);
+      } else {
+        // Indirect bounce light only -> very small, soft ambient contact shadow
+        ctx.fillStyle = `rgba(0, 0, 0, ${0.14 + 0.08 * dayFac})`;
+        drawRoundedRect(ctx, f.x - 0.045, f.y - 0.045, f.w + 0.09, f.h + 0.09, f.r + 0.045);
+        ctx.fill();
+      }
     } else {
-      // Subtle ambient contact occlusion when room is dark
-      ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+      // Unlit / bounce-only room -> very small, tight soft contact shadow
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.16 + 0.06 * dayFac})`;
       drawRoundedRect(ctx, f.x - 0.04, f.y - 0.04, f.w + 0.08, f.h + 0.08, f.r + 0.04);
       ctx.fill();
     }
