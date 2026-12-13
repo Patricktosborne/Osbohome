@@ -1391,29 +1391,27 @@ function drawScene() {
     }
   }
 
-  // Ray-Traced Contact-Hardening Height-Based Furniture Shadows + Clay Furniture
-  // Sharp dark contact shadows near furniture/light, progressively wider & softer penumbra further away!
+  // Area-Light Ray-Traced Soft Shadows (models each light with a physical soft radius!)
   const furnFill = mixRgb([36, 42, 54], [116, 104, 88], dayFac);
   const furnTop  = mixRgb([48, 56, 71], [134, 120, 102], dayFac);
   const furnEdge = mixRgb([16, 19, 25], [68, 58, 46], dayFac);
 
-  // Project a furniture rectangle away from a 3D light (lx, ly, lz) into 5 progressive penumbra slices
-  const drawRayShadowFromPoint = (f, lx, ly, lz, weight) => {
+  // Project a furniture rectangle away from a 3D area light (lx, ly, lz) with soft physical radius
+  const drawRayShadowFromPoint = (f, lx, ly, lz, weight, lightRadius = 0.38) => {
     const fz = f.z || 0.65;
     const fcx = f.x + f.w * 0.5, fcy = f.y + f.h * 0.5;
     const dist = Math.hypot(fcx - lx, fcy - ly);
-    // Physical shadow projection factor: taller furniture & lower light -> longer shadow!
+    // Physical shadow projection factor: taller furniture & lower light -> longer shadow
     const heightDenom = Math.max(0.24, lz - fz);
     const projRatio = clamp(fz / heightDenom, 0.10, 1.95);
-    const maxExt = clamp(projRatio * Math.max(0.55, dist * 0.82), 0.14, 2.75);
-    // Softness grows with distance from light & shadow length
-    const softBase = clamp(0.03 + dist * 0.045 + maxExt * 0.055, 0.04, 0.34);
+    const maxExt = clamp(projRatio * Math.max(0.55, dist * 0.82), 0.14, 2.85);
+    // True area-light penumbra spread: grows with lightRadius * (shadowLength / lightDistance)
+    const penumbraSpread = clamp(lightRadius * (maxExt / Math.max(0.55, dist)) * 0.95 + 0.08, 0.08, 0.58);
 
     const corners = [
       [f.x, f.y], [f.x + f.w, f.y],
       [f.x + f.w, f.y + f.h], [f.x, f.y + f.h],
     ];
-    // Compute projected far corners along rays from (lx, ly)
     const farPts = corners.map(([cx, cy]) => {
       const vx = cx - lx, vy = cy - ly;
       const d = Math.max(0.18, Math.hypot(vx, vy));
@@ -1421,7 +1419,6 @@ function drawScene() {
       return [cx + (vx / d) * ext, cy + (vy / d) * ext];
     });
 
-    // Build convex hull of (corners + scaled farPts) for each penumbra slice
     const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const hull = (pts) => {
       const s = pts.slice().sort((a, b) => a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]);
@@ -1439,13 +1436,16 @@ function drawScene() {
       return lo.concat(hi);
     };
 
-    // 5 progressive slices: far feathery penumbra -> sharp dark contact umbra
+    // 8 smooth progressive area-light penumbra slices: velvety outer falloff -> grounded contact shadow
     const slices = [
-      { t: 1.08, pad: softBase * 1.15, a: 0.055 * weight },
-      { t: 0.86, pad: softBase * 0.78, a: 0.080 * weight },
-      { t: 0.62, pad: softBase * 0.44, a: 0.115 * weight },
-      { t: 0.36, pad: softBase * 0.16, a: 0.165 * weight },
-      { t: 0.16, pad: 0.015,           a: 0.240 * weight },
+      { t: 1.24, pad: penumbraSpread * 1.32, a: 0.022 * weight },
+      { t: 1.08, pad: penumbraSpread * 1.02, a: 0.032 * weight },
+      { t: 0.92, pad: penumbraSpread * 0.76, a: 0.044 * weight },
+      { t: 0.75, pad: penumbraSpread * 0.54, a: 0.058 * weight },
+      { t: 0.58, pad: penumbraSpread * 0.34, a: 0.074 * weight },
+      { t: 0.40, pad: penumbraSpread * 0.18, a: 0.095 * weight },
+      { t: 0.24, pad: penumbraSpread * 0.07, a: 0.125 * weight },
+      { t: 0.10, pad: 0.018,                 a: 0.165 * weight },
     ];
     for (const sl of slices) {
       const polyPts = [];
@@ -1453,7 +1453,6 @@ function drawScene() {
         const [cx, cy] = corners[i];
         const px = lerp(cx, farPts[i][0], sl.t);
         const py = lerp(cy, farPts[i][1], sl.t);
-        // Push outward slightly for soft penumbra spread
         const ox = (px - fcx), oy = (py - fcy);
         const od = Math.max(0.01, Math.hypot(ox, oy));
         polyPts.push([cx, cy], [px + (ox / od) * sl.pad, py + (oy / od) * sl.pad]);
@@ -1795,46 +1794,57 @@ function drawScene() {
     ctx.clip();
     ctx.globalCompositeOperation = "lighter";
 
-    // Subtle rich room-wide GI bounce (kept low so individual colored pools stay deep & saturated)
-    if (roomLampBright > 0.004) {
-      ctx.fillStyle = rgba(col, 0.10 * roomLampBright * dayAtten);
-      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    }
+    // No artificial flat room-wide brightening — let the actual lights alone illuminate the room!
 
     for (const f of r.fixtures) {
       if (f.curBright <= 0.004) continue;
 
       if (f.kind === "tv") {
-        // Directional animated TV screen glow projecting into the Living Room!
-        const [tx, ty, trad] = f.pts[0];
-        const flicker = 0.88 + 0.08 * Math.sin(nowSec * 3.1) + 0.04 * Math.sin(nowSec * 7.7 + 1.3);
-        const shift = 0.5 + 0.5 * Math.sin(nowSec * 1.15);
-        const tvCol = mixRgb([95, 168, 245], [140, 212, 248], shift);
-        const tvGain = f.curBright * flicker * dayAtten;
+        // Soft, feathered, slowly color-cycling TV ambient glow (short reach, no hard cone edges)
+        const [tx, ty] = f.pts[0];
+        const tvPalette = [
+          [78, 152, 240],  // Cinema blue
+          [110, 198, 212], // Soft teal
+          [220, 156, 104], // Warm drama amber
+          [156, 122, 232], // Evening violet
+          [198, 130, 168], // Soft rose
+        ];
+        const cyclePos = (nowSec * 0.075) % tvPalette.length;
+        const cIdx0 = Math.floor(cyclePos);
+        const cIdx1 = (cIdx0 + 1) % tvPalette.length;
+        const cFrac = smoothstep(0, 1, cyclePos - cIdx0);
+        const tvCol = mixRgb(tvPalette[cIdx0], tvPalette[cIdx1], cFrac);
+        const breathe = 0.88 + 0.08 * Math.sin(nowSec * 1.4) + 0.04 * Math.sin(nowSec * 3.1 + 0.9);
+        const tvGain = f.curBright * breathe * dayAtten;
 
-        // Directional cone cast northward toward sofa & rug
-        const cg = ctx.createRadialGradient(tx, ty + 0.15, 0.08, tx, ty + 1.15, trad);
-        cg.addColorStop(0.00, rgba(tvCol, 0.84 * tvGain));
-        cg.addColorStop(0.32, rgba(tvCol, 0.46 * tvGain));
-        cg.addColorStop(0.72, rgba(tvCol, 0.15 * tvGain));
+        // Soft elliptical glow with short reach (~2.0m) and completely feathered edges
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.translate(tx, ty + 0.62);
+        ctx.scale(1.25, 0.92);
+        const softR = 1.65;
+        const cg = ctx.createRadialGradient(0, -0.35, 0.06, 0, 0, softR);
+        cg.addColorStop(0.00, rgba(tvCol, 0.56 * tvGain));
+        cg.addColorStop(0.32, rgba(tvCol, 0.28 * tvGain));
+        cg.addColorStop(0.68, rgba(tvCol, 0.08 * tvGain));
         cg.addColorStop(1.00, rgba(tvCol, 0.00));
         ctx.fillStyle = cg;
         ctx.beginPath();
-        ctx.moveTo(tx - 0.65, ty - 0.02);
-        ctx.lineTo(tx + 0.65, ty - 0.02);
-        ctx.lineTo(tx + 2.45, ty + trad);
-        ctx.lineTo(tx - 2.45, ty + trad);
-        ctx.closePath();
+        ctx.arc(0, 0, softR, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
 
-        // Crisp glowing TV screen bar on the media wall
-        ctx.strokeStyle = rgba([185, 232, 255], 0.95 * tvGain);
-        ctx.lineWidth = 0.10;
+        // Soft glowing TV screen bar on the media wall
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.strokeStyle = rgba(mixRgb(tvCol, [245, 250, 255], 0.45), 0.82 * tvGain);
+        ctx.lineWidth = 0.09;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(tx - 0.64, ty - 0.04);
-        ctx.lineTo(tx + 0.64, ty - 0.04);
+        ctx.moveTo(tx - 0.62, ty - 0.04);
+        ctx.lineTo(tx + 0.62, ty - 0.04);
         ctx.stroke();
+        ctx.restore();
         continue;
       }
 
@@ -1882,11 +1892,7 @@ function drawScene() {
         ctx.save();
         ctx.globalCompositeOperation = "screen";
 
-        // Subtle warm ambient lift inside the room from the fairy plug
-        ctx.fillStyle = rgba(fCol, 0.045 * fgain);
-        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-
-        // Soft radial glow radiating into the room from the fairy strand
+        // Soft radial glow radiating into the room from the fairy strand (no flat room wash)
         const glowR = (f.pts[0] && f.pts[0][2]) ? f.pts[0][2] : 2.1;
         const fglow = ctx.createRadialGradient(gx, gy, 0.08, gx, gy, glowR);
         fglow.addColorStop(0.00, rgba(fCol, 0.30 * fgain));
@@ -2021,6 +2027,43 @@ function drawScene() {
     }
   }
 
+  // Soft Exterior Window Light Bleed (interior room lights glow softly out through windows into the yard!)
+  {
+    const winNightAtten = 1 - 0.55 * dayFac;
+    for (const w of WINDOWS) {
+      const rm = state.rooms.find(r => r.id === w.room);
+      if (!rm || rm.curBright <= 0.03) continue;
+      const outX = w.side === "E" ? 1 : (w.side === "W" ? -1 : 0);
+      const outY = w.side === "N" ? 1 : (w.side === "S" ? -1 : 0);
+      const wmx = 0.5 * (w.x0 + w.x1), wmy = 0.5 * (w.y0 + w.y1);
+      const wLen = Math.hypot(w.x1 - w.x0, w.y1 - w.y0);
+      const spillRad = Math.max(1.8, wLen * 1.15);
+      const wCol = richLightRgb(rm.curR, rm.curG, rm.curB);
+      const wGain = clamp(rm.curBright * 1.15, 0, 1) * winNightAtten;
+
+      ctx.save();
+      // Clip strictly to the exterior half-plane outside this window so it never doubles up inside the room
+      ctx.beginPath();
+      if (outX === 1)       ctx.rect(w.x0, w.y0 - spillRad, spillRad * 1.4, (w.y1 - w.y0) + spillRad * 2);
+      else if (outX === -1) ctx.rect(w.x0 - spillRad * 1.4, w.y0 - spillRad, spillRad * 1.4, (w.y1 - w.y0) + spillRad * 2);
+      else if (outY === 1)  ctx.rect(w.x0 - spillRad, w.y0, (w.x1 - w.x0) + spillRad * 2, spillRad * 1.4);
+      else                  ctx.rect(w.x0 - spillRad, w.y0 - spillRad * 1.4, (w.x1 - w.x0) + spillRad * 2, spillRad * 1.4);
+      ctx.clip();
+
+      ctx.globalCompositeOperation = "lighter";
+      const wg = ctx.createRadialGradient(wmx, wmy, 0.06, wmx + outX * 0.45, wmy + outY * 0.45, spillRad);
+      wg.addColorStop(0.00, rgba(wCol, 0.44 * wGain));
+      wg.addColorStop(0.42, rgba(wCol, 0.18 * wGain));
+      wg.addColorStop(0.78, rgba(wCol, 0.05 * wGain));
+      wg.addColorStop(1.00, rgba(wCol, 0));
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.arc(wmx + outX * 0.35, wmy + outY * 0.35, spillRad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // Open-Doorway GI Light Spill (screen + attenuated when destination is already lit)
   for (const p of PORTALS) {
     const src = state.rooms.find(r => r.id === p.from);
@@ -2139,11 +2182,9 @@ function drawScene() {
       const [lx0, ly0, lx1, ly1] = lr.rect;
       ctx.beginPath(); ctx.rect(lx0, ly0, lx1 - lx0, ly1 - ly0); ctx.clip();
 
-      // Subtle colorful Twinkly ambient bounce inside the Living Room (rich additive)
+      // Multicolor directional glow lobes radiating from the Christmas tree (no flat room wash)
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      ctx.fillStyle = rgba([185, 110, 235], 0.035 * cg * dayAtten);
-      ctx.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0);
 
       // Multicolor directional glow lobes radiating from the Christmas tree (Twinkly look!)
       for (let ci = 0; ci < xmasCols.length; ci++) {
