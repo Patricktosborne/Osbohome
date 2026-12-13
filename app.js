@@ -332,6 +332,7 @@ function hydrateRooms(defs) {
         pts: f.pts,
         hex: fHex,
         brightness: fBright,
+        lastBrightness: fBright > 0.05 ? fBright : 0.85,
         on: isOn,
         curBright: isOn ? fBright : 0,
         curR: fRgb.r, curG: fRgb.g, curB: fRgb.b,
@@ -2566,10 +2567,25 @@ let lastTapRoomId = null;
 let singleTapTimer = null;
 const lightTapPulse = { x: 0, y: 0, col: [255, 220, 168], alpha: 0 };
 
+function restoreFixtureOn(f, room) {
+  f.on = true;
+  if (typeof f.brightness !== "number" || f.brightness < 0.05) {
+    f.brightness = (typeof f.lastBrightness === "number" && f.lastBrightness >= 0.05)
+      ? f.lastBrightness
+      : (room && room.brightness >= 0.05 ? room.brightness : 0.85);
+  }
+}
+
 function setRoomAllFixtures(room, on) {
   const controllable = room.fixtures.filter(f => !f.wallSwitchOnly);
-  if (on && room.brightness < 0.15) room.brightness = 0.85;
-  controllable.forEach(f => { f.on = on; });
+  controllable.forEach(f => {
+    if (on) {
+      restoreFixtureOn(f, room);
+    } else {
+      if (f.brightness >= 0.05) f.lastBrightness = f.brightness;
+      f.on = false;
+    }
+  });
   room.on = room.fixtures.some(f => f.on);
   if (window.osbohomeHA) window.osbohomeHA.pushRoom(room);
 }
@@ -2908,9 +2924,13 @@ canvas.addEventListener("click", (e) => {
       }
 
       if (bestFx) {
-        // Clicking a specific light -> toggle ONLY that light ON/OFF!
-        bestFx.on = !bestFx.on;
-        if (bestFx.on && bestFx.brightness < 0.15) bestFx.brightness = 0.85;
+        // Clicking a specific light -> toggle ONLY that light ON/OFF, restoring its last setting!
+        if (bestFx.on) {
+          if (bestFx.brightness >= 0.05) bestFx.lastBrightness = bestFx.brightness;
+          bestFx.on = false;
+        } else {
+          restoreFixtureOn(bestFx, hit);
+        }
         hit.on = hit.fixtures.some(f => f.on);
         if (window.osbohomeHA) window.osbohomeHA.pushFixture(hit, bestFx, true);
         const pRgb = hexToRgb(bestFx.hex || hit.hex);
@@ -2919,8 +2939,9 @@ canvas.addEventListener("click", (e) => {
         lightTapPulse.col = bestFx.on ? [pRgb.r, pRgb.g, pRgb.b] : [200, 212, 232];
         lightTapPulse.alpha = 1.0;
       } else {
-        // Clicking empty space in a room -> turn OFF everything in that room!
-        setRoomAllFixtures(hit, false);
+        // Clicking empty space in a room -> toggle whole room OFF (if any on) or ON (restoring every light's last setting)!
+        const turnOn = !hit.fixtures.some(f => !f.wallSwitchOnly && f.on);
+        setRoomAllFixtures(hit, turnOn);
         hit.tapFlash = 1.0;
       }
       syncUI();
@@ -3195,8 +3216,12 @@ function renderFixtureList(room) {
       });
       const cb = row.querySelector("input[type='checkbox']");
       cb.addEventListener("change", () => {
-        f.on = cb.checked;
-        if (f.on && f.brightness < 0.15) f.brightness = 0.85;
+        if (cb.checked) {
+          restoreFixtureOn(f, room);
+        } else {
+          if (f.brightness >= 0.05) f.lastBrightness = f.brightness;
+          f.on = false;
+        }
         room.on = room.fixtures.some(fx => fx.on);
         if (window.osbohomeHA) window.osbohomeHA.pushFixture(room, f, true);
         syncUI();
@@ -3310,8 +3335,10 @@ inspToggle.addEventListener("change", () => {
 inspBrightness.addEventListener("input", () => {
   const fx = getSelectedFixture();
   if (!fx) return;
-  fx.brightness = Number(inspBrightness.value) / 100;
-  fx.on = fx.brightness > 0.01;
+  const val = Number(inspBrightness.value) / 100;
+  fx.brightness = val;
+  if (val >= 0.05) fx.lastBrightness = val;
+  fx.on = val > 0.01;
   if (window.osbohomeHA) window.osbohomeHA.pushFixture(getSelectedRoom(), fx, false);
   syncUI();
 });
