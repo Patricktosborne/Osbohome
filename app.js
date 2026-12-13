@@ -173,15 +173,17 @@ const DEFAULT_ROOM_DEFS = [
         kind: "string_lights",
         onOffOnly: true,
         strands: [
-          [3.60, -0.10, 3.70,  3.55, 10, -0.12, 0.00],
-          [3.70,  3.55, 5.55,  0.35, 10,  0.00,-0.16],
-          [5.55,  0.35, 7.35,  3.55, 10,  0.00,-0.16],
-          [7.35,  3.55, 7.45, -0.10, 10,  0.12, 0.00],
+          [3.60, -0.10, 4.20,  3.28, 8, -0.06, -0.06],
+          [4.20,  3.28, 4.82,  0.02, 8,  0.06, -0.06],
+          [4.82,  0.02, 5.44,  3.28, 8, -0.06, -0.06],
+          [5.44,  3.28, 6.06,  0.02, 8,  0.06, -0.06],
+          [6.06,  0.02, 6.68,  3.28, 8, -0.06, -0.06],
+          [6.68,  3.28, 7.28, -0.05, 8,  0.06, -0.06],
         ],
         pts: [
-          [4.20, 1.95, 3.8],
-          [5.55, 1.45, 4.0],
-          [6.90, 1.95, 3.8],
+          [4.25, 1.70, 3.6],
+          [5.44, 1.65, 3.8],
+          [6.62, 1.70, 3.6],
         ],
         hex: "#ffc678",
         brightness: 0.92,
@@ -2239,6 +2241,7 @@ function drawScene() {
     const lights = [];
     for (const fx of srcRoom.fixtures) {
       if (fx.curBright <= 0.03 || !fx.pts || !fx.pts.length) continue;
+      if (fx.kind === "fairy" || fx.kind === "tv") continue;
       const lCol = richLightRgb(fx.curR, fx.curG, fx.curB);
       for (const [lx, ly, rad] of fx.pts) {
         const vx = amx - lx, vy = amy - ly;
@@ -2305,9 +2308,26 @@ function drawScene() {
     }
   };
 
-  // Ray-Traced Exterior Window Light Bleed (sharp edges exiting each window frame, softening with falloff!)
+  // Ray-Traced Exterior Window Light Bleed (strictly clipped outside all interior rooms so it never leaks into Garage/Nook!)
   {
     const winNightAtten = 1 - 0.55 * dayFac;
+    ctx.save();
+    // Exclude every interior room using evenodd clipping so exterior window bleed can never shine inside another room
+    ctx.beginPath();
+    ctx.rect(-24, -24, 48, 48);
+    for (const ir of state.rooms) {
+      if (!ir.interior) continue;
+      if (Array.isArray(ir.poly) && ir.poly.length >= 3) {
+        ctx.moveTo(ir.poly[0][0], ir.poly[0][1]);
+        for (let k = 1; k < ir.poly.length; k++) ctx.lineTo(ir.poly[k][0], ir.poly[k][1]);
+        ctx.closePath();
+      } else {
+        const [rx0, ry0, rx1, ry1] = ir.rect;
+        ctx.rect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      }
+    }
+    ctx.clip("evenodd");
+
     for (const w of WINDOWS) {
       const rm = state.rooms.find(r => r.id === w.room);
       if (!rm || rm.curBright <= 0.03) continue;
@@ -2328,6 +2348,7 @@ function drawScene() {
       drawRayApertureSpill(w.x0, w.y0, w.x1, w.y1, outX, outY, rm, maxSpill, 0.92 * winNightAtten);
       ctx.restore();
     }
+    ctx.restore();
   }
 
   // Ray-Traced Open-Doorway Light Spill (exact jamb rays from active lights, sharp at door, softening into room!)
@@ -3440,7 +3461,7 @@ canvas.addEventListener("click", (e) => {
   }
 
   // Tapping the Front Yard Reolink camera icon on the floorplan opens its live feed!
-  if (Math.hypot(wx - state.camera.x, wy - state.camera.y) <= 0.85) {
+  if (Math.hypot(wx - state.camera.x, wy - state.camera.y) <= 1.05) {
     syncCameraUI();
     setOpenSheet(state.openSheet === "camera" ? null : "camera");
     return;
@@ -3608,6 +3629,10 @@ function setOpenSheet(which) {
   if (homeSettingsSheet) homeSettingsSheet.classList.toggle("open", which === "settings");
   if (sensorsSheet) sensorsSheet.classList.toggle("open", which === "sensors");
   if (cameraSheet) cameraSheet.classList.toggle("open", which === "camera");
+  if (window.osbohomeHA) {
+    if (which === "camera") window.osbohomeHA.updateLiveCameraImg(true);
+    else window.osbohomeHA.stopCameraPoll();
+  }
   if (haSheet) haSheet.classList.toggle("open", which === "ha");
   popoverScrim.classList.toggle("open", which !== null);
   popoverScrim.classList.toggle("room-focus", which === "room");

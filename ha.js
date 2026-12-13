@@ -510,7 +510,17 @@
       if (uiDirty && !silent) this.hooks.syncUI();
     },
 
-    updateLiveCameraImg() {
+    camPollTimer: null,
+    camSnapshotMode: false,
+
+    stopCameraPoll() {
+      if (this.camPollTimer) {
+        clearInterval(this.camPollTimer);
+        this.camPollTimer = null;
+      }
+    },
+
+    updateLiveCameraImg(forceRefresh = false) {
       const img = document.getElementById("reolinkLiveImg");
       const note = document.querySelector(".cam-stream-note");
       if (!img) return;
@@ -518,19 +528,52 @@
       const ent = camEid && this.entities[camEid];
       const pic = ent && ent.attributes && ent.attributes.entity_picture;
       if (this.status === "connected" && pic) {
+        const snapBase = `${this.url}${pic}`;
         const streamPath = pic.replace("/api/camera_proxy/", "/api/camera_proxy_stream/");
-        const fullUrl = this.url + streamPath;
-        if (img.dataset.src !== fullUrl) {
-          img.dataset.src = fullUrl;
-          img.src = fullUrl;
+        const streamUrl = `${this.url}${streamPath}`;
+
+        const startSnapshotPoll = () => {
+          this.camSnapshotMode = true;
+          this.stopCameraPoll();
+          const loadSnap = () => {
+            if (!this.hooks || this.hooks.state.openSheet !== "camera") return;
+            img.src = `${snapBase}${snapBase.includes("?") ? "&" : "?"}_t=${Date.now()}`;
+          };
+          img.onload = () => {
+            img.classList.add("active");
+            if (note) note.textContent = `Live feed · ${camEid} via Home Assistant`;
+          };
+          img.onerror = () => {
+            img.classList.remove("active");
+            if (note) note.textContent = `Camera stream unavailable (${camEid}) · Check Reolink in Home Assistant`;
+          };
+          loadSnap();
+          this.camPollTimer = setInterval(loadSnap, 1500);
+        };
+
+        if (this.camSnapshotMode) {
+          startSnapshotPoll();
+          return;
         }
-        img.classList.add("active");
-        if (note) note.textContent = `Live stream · ${camEid} via Home Assistant`;
+
+        if (forceRefresh || img.dataset.src !== streamUrl) {
+          img.dataset.src = streamUrl;
+          img.onload = () => {
+            img.classList.add("active");
+            if (note) note.textContent = `Live stream · ${camEid} via Home Assistant`;
+          };
+          img.onerror = () => {
+            // MJPEG proxy_stream failed -> automatically fall back to live snapshot polling!
+            startSnapshotPoll();
+          };
+          img.src = streamUrl;
+        }
       } else {
+        this.stopCameraPoll();
         img.classList.remove("active");
         img.removeAttribute("src");
         img.dataset.src = "";
-        if (note) note.textContent = "Mockup feed · Link a camera.* entity in Home → Home Assistant for live video";
+        if (note) note.textContent = "Mockup feed · Add Reolink in Home Assistant & link under Home → Home Assistant";
       }
     },
 
