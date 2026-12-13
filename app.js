@@ -2038,19 +2038,26 @@ function drawScene() {
       const [lx0, ly0, lx1, ly1] = lr.rect;
       ctx.beginPath(); ctx.rect(lx0, ly0, lx1 - lx0, ly1 - ly0); ctx.clip();
 
-      // Gentle warm holiday bounce from the Christmas tree
+      // Subtle colorful Twinkly ambient bounce inside the Living Room
       ctx.save();
       ctx.globalCompositeOperation = "screen";
-      ctx.fillStyle = rgba([255, 194, 118], 0.11 * cg * dayAtten);
+      ctx.fillStyle = rgba([215, 168, 255], 0.055 * cg * dayAtten);
       ctx.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0);
 
-      // Cozy warm glow radiating from the Christmas tree
-      const treeGlow = ctx.createRadialGradient(tx, ty, 0.08, tx, ty, 2.75);
-      treeGlow.addColorStop(0.00, rgba([255, 200, 112], 0.62 * cg * dayAtten));
-      treeGlow.addColorStop(0.42, rgba([255, 156, 92], 0.28 * cg * dayAtten));
-      treeGlow.addColorStop(1.00, rgba([255, 130, 72], 0));
-      ctx.fillStyle = treeGlow;
-      ctx.beginPath(); ctx.arc(tx, ty, 2.75, 0, Math.PI * 2); ctx.fill();
+      // Multicolor directional glow lobes radiating from the Christmas tree (Twinkly look!)
+      for (let ci = 0; ci < xmasCols.length; ci++) {
+        const ang = (ci / xmasCols.length) * Math.PI * 2 + nowSec * 0.28;
+        const ox = tx + Math.cos(ang) * 0.58;
+        const oy = ty + Math.sin(ang) * 0.58;
+        const pulse = 0.78 + 0.22 * Math.sin(nowSec * 2.2 + ci * 1.4);
+        const cRad = 2.65;
+        const cgLobe = ctx.createRadialGradient(ox, oy, 0.06, ox, oy, cRad);
+        cgLobe.addColorStop(0.00, rgba(xmasCols[ci], 0.44 * pulse * cg * dayAtten));
+        cgLobe.addColorStop(0.45, rgba(xmasCols[ci], 0.18 * pulse * cg * dayAtten));
+        cgLobe.addColorStop(1.00, rgba(xmasCols[ci], 0));
+        ctx.fillStyle = cgLobe;
+        ctx.beginPath(); ctx.arc(ox, oy, cRad, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     }
 
