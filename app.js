@@ -607,18 +607,24 @@ function computeSun(hour) {
   // Effective visual sky height: rises high overhead (~68°+) at midday so beams shorten & brighten
   const elVis = elDeg > 0 ? (elDeg / elNoonDeg) * Math.max(elNoonDeg, 68) : elDeg;
 
-  // Smooth, singularity-free 280° solar azimuth arc (40° NE at sunrise -> 180° S at noon -> 320° NW at sunset)
-  // so by 4:00 PM in winter the sun already reaches the Front Yard / Primary Bedroom corner (top-right in portrait)!
+  // Smooth solar azimuth arc: rises cleanly in the East (~92°) at sunrise, passes South (180°) at midday,
+  // and sweeps wide to NW (~303° by 4 PM, ~320° at sunset) at the Front Yard / Primary Bedroom corner!
   const haSetReal = Math.acos(clamp(-Math.tan(lat) * Math.tan(decl), -0.98, 0.98));
   const haWrap = ((ha + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
   const absHa = Math.abs(haWrap);
+  const morningSpan = 88;   // 180 - 88 = 92° (East at sunrise)
+  const eveningSpan = 140;  // 180 + 140 = 320° (NW Primary Bedroom corner at sunset)
   let azOffset;
   if (absHa <= haSetReal) {
     const dayT = absHa / Math.max(1e-4, haSetReal);
-    azOffset = Math.sign(haWrap) * Math.pow(dayT, 0.85) * 140;
+    azOffset = haWrap < 0
+      ? -Math.pow(dayT, 0.90) * morningSpan
+      :  Math.pow(dayT, 0.85) * eveningSpan;
   } else {
     const nightT = (absHa - haSetReal) / Math.max(1e-4, Math.PI - haSetReal);
-    azOffset = Math.sign(haWrap) * (140 + nightT * 40);
+    azOffset = haWrap < 0
+      ? -(morningSpan + nightT * (180 - morningSpan))
+      :  (eveningSpan + nightT * (180 - eveningSpan));
   }
   const azDeg = (180 + azOffset + 360) % 360;
   return { elDeg, elVis, azDeg };
