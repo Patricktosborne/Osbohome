@@ -126,7 +126,7 @@ const DEFAULT_ROOM_DEFS = [
       [7.25, -2.40], [7.25, -3.80], [5.65, -3.80],
     ],
     fixtures: [
-      { id: "fridge_can", name: "Kitchen Fridge Light", haEntity: "light.kitchen_kitchen_fridge_light", pts: [[6.2, -4.2, 3.0]], on: true },
+      { id: "fridge_can", name: "Kitchen Fridge Light", haEntity: "light.kitchen_kitchen_fridge_light", pts: [[7.75, -4.20, 3.0]], on: true },
       { id: "main",       name: "Main Ceiling Cans",    pts: [[7.8, -5.3, 3.9], [8.5, -3.4, 2.5]], on: true },
       { id: "sink",       name: "Over-Sink Can",        pts: [[9.5, -5.2, 2.4]], on: true },
     ],
@@ -246,8 +246,7 @@ const FURNITURE = [
   { room: "Living_Room", x: -0.20, y: 2.75, w: 1.45, h: 0.58, r: 0.06, z: 0.95 },
   { room: "Kitchen", x: 5.80, y: -6.95, w: 4.25, h: 0.68, r: 0.04, z: 0.78 },
   { room: "Kitchen", x: 9.45, y: -6.95, w: 0.65, h: 3.60, r: 0.04, z: 0.78 },
-  { room: "Kitchen", x: 5.74, y: -4.60, w: 0.86, h: 0.76, r: 0.06, z: 1.35 },
-  { room: "Kitchen", x: 6.64, y: -4.48, w: 0.58, h: 0.64, r: 0.04, z: 0.82 },
+  { room: "Kitchen", x: 7.32, y: -4.60, w: 0.86, h: 0.78, r: 0.06, z: 1.35 },
   { room: "Breakfast_Nook", x: 3.65, y: -6.95, w: 1.85, h: 0.65, r: 0.06, z: 0.65 },
   { room: "Bedroom_3", x: 5.45, y: -3.72, w: 1.66, h: 0.64, r: 0.06, z: 0.75 },
   { room: "Bedroom_3", x: 6.75, y: -2.45, w: 0.42, h: 1.25, r: 0.05, z: 0.90 },
@@ -1140,6 +1139,15 @@ function drawScene() {
     ctx.beginPath();
     ctx.arc(-1.55, 5.38, 0.11, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Kitchen upper-left pantry / closet ([5.65, -4.65, 7.25, -3.80])
+    ctx.fillStyle = rgba(closetFloor, 1);
+    ctx.fillRect(5.65, -4.65, 1.60, 0.85);
+    ctx.strokeStyle = rgba(mixRgb([42, 54, 78], [116, 104, 88], dayFac), 0.55);
+    ctx.lineWidth = 0.04;
+    ctx.beginPath();
+    ctx.moveTo(5.82, -4.18); ctx.lineTo(7.08, -4.18);
+    ctx.stroke();
   }
 
   // Living Room area rug
@@ -1290,11 +1298,11 @@ function drawScene() {
   }
   drawRoundFurn(1.70, -3.50, 0.82);
 
-  // Washer & Dryer in Laundry / Breakfast Nook area (along west wall x: 3.58..4.30, y: -5.45..-3.92)
+  // Washer & Dryer in upper-right Kitchen / Laundry alcove (below Bathroom 2: x: 7.42..8.92, y: -3.14..-2.46)
   {
     const wdUnits = [
-      { x: 3.60, y: -4.64, w: 0.68, h: 0.68 }, // Washer
-      { x: 3.60, y: -5.42, w: 0.68, h: 0.68 }, // Dryer
+      { x: 7.42, y: -3.16, w: 0.68, h: 0.68 }, // Washer
+      { x: 8.18, y: -3.16, w: 0.68, h: 0.68 }, // Dryer
     ];
     for (const u of wdUnits) {
       ctx.save();
@@ -1817,6 +1825,7 @@ function drawScene() {
   ctx.strokeRect(-6.15, 4.72, 1.20, 1.38); // Hallway closet
   ctx.strokeRect(-2.05, 6.05, 1.00, 1.45); // Bedroom 2 closet
   ctx.strokeRect(-2.05, 4.72, 1.00, 1.33); // Bathroom 1 shower
+  ctx.strokeRect( 5.65,-4.65, 1.60, 0.85); // Kitchen pantry closet
 
   ctx.strokeStyle = rgba(wallRim, 0.58);
   ctx.lineWidth = 0.04;
@@ -1829,6 +1838,7 @@ function drawScene() {
   ctx.strokeRect(-6.15, 4.72, 1.20, 1.38);
   ctx.strokeRect(-2.05, 6.05, 1.00, 1.45);
   ctx.strokeRect(-2.05, 4.72, 1.00, 1.33);
+  ctx.strokeRect( 5.65,-4.65, 1.60, 0.85);
 
   ctx.strokeStyle = rgba(floorBase, 0.92);
   ctx.lineWidth = 0.24;
@@ -1841,6 +1851,7 @@ function drawScene() {
     [-5.92, 4.72, -5.18, 4.72], // Bottom closet -> Hallway
     [-1.05, 6.32, -1.05, 7.22], // Bedroom 2 closet -> Bedroom 2
     [-2.05, 5.02, -2.05, 5.78], // Shower glass entry -> Bathroom 1
+    [ 6.05,-4.65,  6.85,-4.65], // Kitchen pantry closet door
   ];
   for (const [ox0, oy0, ox1, oy1] of closetOpenings) {
     ctx.beginPath(); ctx.moveTo(ox0, oy0); ctx.lineTo(ox1, oy1); ctx.stroke();
