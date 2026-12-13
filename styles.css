@@ -216,8 +216,173 @@ html[data-orientation="portrait"] .driveway-hero {
 }
 
 .dock-tl { top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); }
-.dock-tr { top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); }
+.dock-tr-wrap {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+.dock-tr-wrap .dock-tr {
+  position: static;
+  top: auto;
+  right: auto;
+}
 .dock-br { bottom: max(14px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); }
+
+/* 4-Squares-Wide Saveable Preset Squircle Stack under Top-Right Dock */
+.preset-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.preset-dock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: min(38dvh, 260px);
+  overflow-y: auto;
+}
+
+.preset-wide-btn {
+  pointer-events: auto;
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.80rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  opacity: 0.90;
+  transition: transform 0.16s ease, opacity 0.18s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.preset-wide-btn:hover { background: var(--surface-hover); opacity: 1; transform: translateY(-1px); }
+.preset-wide-btn:active { transform: scale(0.97); }
+.preset-wide-btn.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+
+.preset-wide-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.preset-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.preset-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.preset-wide-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.preset-wide-del {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+.preset-wide-del:hover { background: rgba(230, 75, 75, 0.18); color: #ff6b6b; opacity: 1; }
+
+.preset-add-btn {
+  justify-content: center;
+  border-style: dashed;
+  color: var(--muted);
+  height: 42px;
+  font-size: 0.76rem;
+}
+.preset-add-btn:hover { color: var(--text); border-color: var(--accent); }
+.preset-plus { font-size: 1.05rem; line-height: 1; font-weight: 700; }
+
+.preset-add-inline {
+  pointer-events: auto;
+  width: 100%;
+  height: 46px;
+  padding: 0 7px 0 11px;
+  border-radius: 16px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: var(--shadow), 0 0 0 2px var(--accent-soft);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.preset-inline-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.79rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.preset-inline-ok,
+.preset-inline-cancel {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: none;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.preset-inline-ok { background: var(--accent); color: #ffffff; }
+.preset-inline-cancel { background: var(--pill-bg); color: var(--muted); }
+
+body.admin-active .preset-dock {
+  opacity: 0;
+  pointer-events: none;
+}
 
 .squircle-tile {
   pointer-events: auto;

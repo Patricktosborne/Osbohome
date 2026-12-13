@@ -4007,8 +4007,8 @@ function snapshotCurrentHome(name) {
 function applyHomePreset(preset) {
   if (typeof preset.christmasOn === "boolean") {
     state.christmasOn = preset.christmasOn;
-    if (christmasBtn) christmasBtn.classList.toggle("holiday-active", state.christmasOn);
-    if (christmasLabel) christmasLabel.textContent = state.christmasOn ? "Xmas" : "Off";
+    syncChristmasUI();
+    if (window.osbohomeHA) window.osbohomeHA.pushChristmas();
   }
   if (preset.climate) {
     Object.assign(state.climate, preset.climate);
@@ -4023,7 +4023,6 @@ function applyHomePreset(preset) {
   }
   if (preset.rooms) {
     for (const r of state.rooms) {
-    // (existing room animations)
       const ov = preset.rooms[r.id];
       if (!ov) continue;
       if (ov.hex) r.hex = ov.hex;
@@ -4031,18 +4030,123 @@ function applyHomePreset(preset) {
       if (Array.isArray(ov.fixtures)) {
         for (const fSnap of ov.fixtures) {
           const fx = r.fixtures.find(f => f.id === fSnap.id);
-          if (fx && !fx.wallSwitchOnly) {
+          if (fx && !fx.wallSwitchOnly && !fx.readOnly) {
             fx.on = !!fSnap.on;
             if (fSnap.hex) fx.hex = fSnap.hex;
-            if (typeof fSnap.brightness === "number") fx.brightness = fSnap.brightness;
+            if (typeof fSnap.brightness === "number") {
+              fx.brightness = fSnap.brightness;
+              if (fSnap.brightness >= 0.05) fx.lastBrightness = fSnap.brightness;
+            }
           }
         }
       }
       r.on = r.fixtures.some(f => f.on);
+      if (window.osbohomeHA) window.osbohomeHA.pushRoom(r);
     }
   }
+  activePresetId = preset.id;
   syncUI();
+  renderPresetDock();
   setOpenSheet(null);
+}
+
+let activePresetId = null;
+
+function getPresetColorDots(preset) {
+  const cols = [];
+  if (preset.rooms) {
+    for (const ov of Object.values(preset.rooms)) {
+      if (!ov || !Array.isArray(ov.fixtures)) continue;
+      for (const f of ov.fixtures) {
+        if (f.on && !f.readOnly && f.hex && !cols.includes(f.hex.toUpperCase())) {
+          cols.push(f.hex.toUpperCase());
+          if (cols.length >= 3) return cols;
+        }
+      }
+    }
+  }
+  if (!cols.length && preset.christmasOn) cols.push("#FF4D6D", "#30E276", "#FFC434");
+  if (!cols.length) cols.push("#6B778F");
+  return cols;
+}
+
+function renderPresetDock() {
+  const listEl = document.getElementById("presetDockList");
+  if (!listEl) return;
+  const presets = loadSavedPresets();
+  listEl.innerHTML = "";
+  for (const p of presets) {
+    const btn = document.createElement("div");
+    btn.className = "preset-wide-btn" + (activePresetId === p.id ? " active" : "");
+    btn.setAttribute("role", "button");
+    btn.setAttribute("tabindex", "0");
+    const dotsHtml = getPresetColorDots(p)
+      .map(c => `<span class="preset-dot" style="background:${c};color:${c};"></span>`)
+      .join("");
+    btn.innerHTML = `
+      <div class="preset-wide-left">
+        <span class="preset-dots">${dotsHtml}</span>
+        <span class="preset-wide-name">${p.name}</span>
+      </div>
+      <button class="preset-wide-del" title="Delete preset" aria-label="Delete ${p.name}">✕</button>
+    `;
+    btn.addEventListener("click", (e) => {
+      if (e.target.closest(".preset-wide-del")) return;
+      applyHomePreset(p);
+    });
+    btn.querySelector(".preset-wide-del").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const updated = loadSavedPresets().filter(item => item.id !== p.id);
+      if (activePresetId === p.id) activePresetId = null;
+      savePresetsList(updated);
+      syncHomeSettingsUI();
+      renderPresetDock();
+    });
+    listEl.appendChild(btn);
+  }
+}
+
+const quickAddPresetBtn = document.getElementById("quickAddPresetBtn");
+const presetAddInline = document.getElementById("presetAddInline");
+const presetInlineInput = document.getElementById("presetInlineInput");
+const presetInlineSaveBtn = document.getElementById("presetInlineSaveBtn");
+const presetInlineCancelBtn = document.getElementById("presetInlineCancelBtn");
+
+function closeInlinePresetAdd() {
+  if (presetAddInline) presetAddInline.style.display = "none";
+  if (quickAddPresetBtn) quickAddPresetBtn.style.display = "flex";
+  if (presetInlineInput) presetInlineInput.value = "";
+}
+
+function commitInlinePreset() {
+  const existing = loadSavedPresets();
+  const name = (presetInlineInput && presetInlineInput.value.trim()) || `Preset ${existing.length + 1}`;
+  const snap = snapshotCurrentHome(name);
+  existing.push(snap);
+  savePresetsList(existing);
+  activePresetId = snap.id;
+  closeInlinePresetAdd();
+  syncHomeSettingsUI();
+  renderPresetDock();
+}
+
+if (quickAddPresetBtn) {
+  quickAddPresetBtn.addEventListener("click", () => {
+    quickAddPresetBtn.style.display = "none";
+    if (presetAddInline) presetAddInline.style.display = "flex";
+    if (presetInlineInput) {
+      presetInlineInput.value = "";
+      presetInlineInput.focus();
+    }
+  });
+}
+if (presetInlineSaveBtn) presetInlineSaveBtn.addEventListener("click", commitInlinePreset);
+if (presetInlineCancelBtn) presetInlineCancelBtn.addEventListener("click", closeInlinePresetAdd);
+if (presetInlineInput) {
+  presetInlineInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") commitInlinePreset();
+    else if (e.key === "Escape") closeInlinePresetAdd();
+  });
 }
 
 function syncHomeSettingsUI() {
@@ -4536,6 +4640,7 @@ if (savePresetBtn) {
     savePresetsList(list);
     if (newPresetName) newPresetName.value = "";
     syncHomeSettingsUI();
+    renderPresetDock();
   });
 }
 
@@ -4549,6 +4654,7 @@ syncAudioUI();
 syncCameraUI();
 syncSensorsUI();
 syncHomeSettingsUI();
+renderPresetDock();
 if (window.osbohomeHA) {
   window.osbohomeHA.init({
     state,

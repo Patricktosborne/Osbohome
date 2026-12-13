@@ -31,24 +31,39 @@
     </button>
   </div>
 
-  <!-- Top-Right: Christmas Lights, Admin Mode, Scenes & Home Settings -->
-  <div class="floating-dock dock-tr">
-    <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Toggle Christmas Lights" title="Christmas Lights">
-      <span class="tile-icon">🎄</span>
-      <span class="tile-label" id="christmasLabel">Xmas</span>
-    </button>
-    <button class="squircle-tile" id="adminModeBtn" aria-label="Toggle Interactive Admin Mode" title="Admin Mode: Move, Delete & Adjust Light Height">
-      <span class="tile-icon">🛠️</span>
-      <span class="tile-label" id="adminModeLabel">Admin</span>
-    </button>
-    <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
-      <span class="tile-icon">✦</span>
-      <span class="tile-label" id="countTileText">5 on</span>
-    </button>
-    <button class="squircle-tile" id="homeSettingsBtn" aria-label="Full Home Settings">
-      <span class="tile-icon">⚙</span>
-      <span class="tile-label">Home</span>
-    </button>
+  <!-- Top-Right: 4 Main Squircles + 4-Squares-Wide Saveable Preset Stack Underneath -->
+  <div class="dock-tr-wrap">
+    <div class="floating-dock dock-tr">
+      <button class="squircle-tile holiday-active" id="christmasBtn" aria-label="Toggle Christmas Lights" title="Christmas Lights">
+        <span class="tile-icon">🎄</span>
+        <span class="tile-label" id="christmasLabel">Xmas</span>
+      </button>
+      <button class="squircle-tile" id="adminModeBtn" aria-label="Toggle Interactive Admin Mode" title="Admin Mode: Move, Delete &amp; Adjust Light Height">
+        <span class="tile-icon">🛠️</span>
+        <span class="tile-label" id="adminModeLabel">Admin</span>
+      </button>
+      <button class="squircle-tile" id="scenesTileBtn" aria-label="Scenes &amp; All Lights">
+        <span class="tile-icon">✦</span>
+        <span class="tile-label" id="countTileText">5 on</span>
+      </button>
+      <button class="squircle-tile" id="homeSettingsBtn" aria-label="Full Home Settings">
+        <span class="tile-icon">⚙</span>
+        <span class="tile-label">Home</span>
+      </button>
+    </div>
+
+    <div class="preset-dock" id="presetDock" aria-label="Saved lighting presets">
+      <div class="preset-dock-list" id="presetDockList"></div>
+      <div class="preset-add-inline" id="presetAddInline" style="display:none;">
+        <input class="preset-inline-input" id="presetInlineInput" type="text" placeholder="Preset name…" maxlength="24" aria-label="Preset name" />
+        <button class="preset-inline-ok" id="presetInlineSaveBtn" aria-label="Save preset">✓</button>
+        <button class="preset-inline-cancel" id="presetInlineCancelBtn" aria-label="Cancel">✕</button>
+      </div>
+      <button class="preset-wide-btn preset-add-btn" id="quickAddPresetBtn" aria-label="Save current lights as new preset">
+        <span class="preset-plus">＋</span>
+        <span>Save Preset</span>
+      </button>
+    </div>
   </div>
 
   <!-- Bottom Center: Home Automation Dock (Camera, Climate, Sprinklers, Audio, Master Power) -->
