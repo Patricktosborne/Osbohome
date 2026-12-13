@@ -1296,6 +1296,76 @@ function drawScene() {
   ctx.filter = "none";
   applyWorldTransform(ctx);
 
+  // Subtle low-contrast exterior architectural hints (Front Walkway, Front Bushes, Backyard Deck & Patio Furniture)
+  {
+    const extNeutralFill = mixRgb([26, 30, 38], [118, 112, 102], dayFac);
+    const extNeutralEdge = mixRgb([56, 62, 74], [86, 78, 68], dayFac);
+    const extBushCol     = mixRgb([22, 26, 32], [96, 98, 90], dayFac);
+
+    ctx.save();
+    // 1. Front Yard Walkway along the north edge of the Driveway leading to the Front Porch
+    ctx.fillStyle = rgba(extNeutralFill, lerp(0.22, 0.30, dayFac));
+    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.16, 0.22, dayFac));
+    ctx.lineWidth = 0.035;
+    drawRoundedRect(ctx, -13.35, -1.36, 5.10, 0.92, 0.08);
+    ctx.fill(); ctx.stroke();
+    // Subtle walkway slab joints
+    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.11, 0.16, dayFac));
+    ctx.lineWidth = 0.025;
+    for (let wx = -12.35; wx <= -9.15; wx += 1.05) {
+      ctx.beginPath(); ctx.moveTo(wx, -1.34); ctx.lineTo(wx, -0.46); ctx.stroke();
+    }
+
+    // 2. Subtle Front Bushes hugging the front of the house (Primary Bed west/south + Foyer front)
+    const frontBushes = [
+      [-12.38, 7.05, 0.38], [-12.40, 6.28, 0.42], [-12.36, 5.45, 0.36],
+      [-12.40, 4.62, 0.40], [-12.38, 3.82, 0.38], [-12.22, 3.12, 0.36],
+      [-11.42, 2.66, 0.38], [-10.58, 2.64, 0.40], [ -9.75, 2.68, 0.36], [ -8.92, 2.64, 0.38],
+      [ -8.56, 2.15, 0.32], [ -8.56, 1.52, 0.34],
+    ];
+    for (const [bx, by, br] of frontBushes) {
+      ctx.fillStyle = rgba(extBushCol, lerp(0.32, 0.36, dayFac));
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgba(extNeutralEdge, lerp(0.14, 0.18, dayFac));
+      ctx.beginPath(); ctx.arc(bx - br * 0.12, by + br * 0.12, br * 0.56, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 3. Subtle Backyard Deck outline + faint plank texture + Patio Table & Chairs
+    ctx.fillStyle = rgba(extNeutralFill, lerp(0.16, 0.22, dayFac));
+    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.16, 0.20, dayFac));
+    ctx.lineWidth = 0.035;
+    drawRoundedRect(ctx, 3.56, -0.34, 3.62, 7.72, 0.06);
+    ctx.fill(); ctx.stroke();
+
+    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.08, 0.12, dayFac));
+    ctx.lineWidth = 0.02;
+    for (let dy = 0.20; dy < 7.20; dy += 0.48) {
+      ctx.beginPath(); ctx.moveTo(3.60, dy); ctx.lineTo(7.14, dy); ctx.stroke();
+    }
+
+    // Subtle Patio Dining Table & 6 Chairs on the Deck
+    const ptx = 5.38, pty = 2.05, ptw = 1.18, pth = 2.05;
+    ctx.fillStyle = rgba(extNeutralFill, lerp(0.30, 0.36, dayFac));
+    ctx.strokeStyle = rgba(extNeutralEdge, lerp(0.22, 0.28, dayFac));
+    ctx.lineWidth = 0.03;
+    const patioChairs = [
+      [ptx - ptw * 0.5 - 0.34, pty - 0.52, 0.28, 0.38],
+      [ptx - ptw * 0.5 - 0.34, pty + 0.14, 0.28, 0.38],
+      [ptx + ptw * 0.5 + 0.06, pty - 0.52, 0.28, 0.38],
+      [ptx + ptw * 0.5 + 0.06, pty + 0.14, 0.28, 0.38],
+      [ptx - 0.19, pty + pth * 0.5 + 0.06, 0.38, 0.28],
+      [ptx - 0.19, pty - pth * 0.5 - 0.34, 0.38, 0.28],
+    ];
+    for (const [cx, cy, cw, ch] of patioChairs) {
+      drawRoundedRect(ctx, cx, cy, cw, ch, 0.07);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = rgba(extNeutralFill, lerp(0.38, 0.44, dayFac));
+    drawRoundedRect(ctx, ptx - ptw * 0.5, pty - pth * 0.5, ptw, pth, 0.12);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
   const floorDay = mixRgb([90, 80, 68], [116, 106, 92], middayBoost);
   const floorWarm = mixRgb(floorDay, mixRgb([112, 82, 56], [126, 72, 42], isEvening), goldenFac * 0.38 + sunsetPeak * 0.30);
   const floorBase = mixRgb([26, 31, 41], floorWarm, dayFac);
@@ -2495,42 +2565,27 @@ function drawScene() {
     }
   }
 
-  // Front Yard Vector Eucalyptus Tree
+  // Front Yard Eucalyptus Tree — simple, subtle neutral architectural silhouette
   {
     const ex = SCENE_PROPS.eucalyptus.x, ey = SCENE_PROPS.eucalyptus.y;
-    const frontRoom = state.rooms.find(r => r.id === "Front_Porch");
-    const frontLit = frontRoom ? frontRoom.curBright : 0;
     ctx.save();
-    // Soft ground shadow
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.24 + 0.10 * dayFac})`;
-    ctx.beginPath(); ctx.arc(ex + 0.16, ey - 0.16, 1.22, 0, Math.PI * 2); ctx.fill();
+    const treeFill  = mixRgb([24, 28, 36], [106, 102, 96], dayFac);
+    const treeInner = mixRgb([32, 36, 46], [122, 118, 110], dayFac);
+    const treeRing  = mixRgb([58, 64, 76], [84, 78, 70], dayFac);
 
-    // Layered scalloped silver-sage eucalyptus foliage clusters
-    const drawEucLayer = (ox, oy, rad, lobes, rot, colRgb, alpha) => {
-      ctx.fillStyle = rgba(colRgb, alpha);
-      ctx.beginPath();
-      const steps = lobes * 2;
-      for (let i = 0; i <= steps; i++) {
-        const a = rot + (i / steps) * Math.PI * 2;
-        const r = (i % 2 === 0) ? rad : rad * 0.78;
-        const px = ex + ox + Math.cos(a) * r;
-        const py = ey + oy + Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-    };
-    const eucDark = mixRgb([22, 42, 46], [72, 102, 86], clamp(dayFac + frontLit * 0.45, 0, 1));
-    const eucMid  = mixRgb([32, 58, 62], [96, 130, 112], clamp(dayFac + frontLit * 0.55, 0, 1));
-    const eucHi   = mixRgb([46, 78, 82], [126, 158, 138], clamp(dayFac + frontLit * 0.60, 0, 1));
-    drawEucLayer( 0.00,  0.00, 1.18, 12, 0.20, eucDark, 0.88);
-    drawEucLayer(-0.26,  0.22, 0.78, 10, 0.55, eucMid,  0.86);
-    drawEucLayer( 0.30, -0.18, 0.72,  9, 1.10, eucMid,  0.84);
-    drawEucLayer(-0.06,  0.08, 0.56,  8, 0.80, eucHi,   0.82);
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.12 + 0.06 * dayFac})`;
+    ctx.beginPath(); ctx.arc(ex + 0.10, ey - 0.10, 1.12, 0, Math.PI * 2); ctx.fill();
 
-    // Subtle pale bark trunk center
-    ctx.fillStyle = rgba(mixRgb([58, 54, 52], [142, 134, 122], dayFac), 0.75);
-    ctx.beginPath(); ctx.arc(ex, ey, 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgba(treeFill, lerp(0.34, 0.38, dayFac));
+    ctx.strokeStyle = rgba(treeRing, lerp(0.22, 0.26, dayFac));
+    ctx.lineWidth = 0.035;
+    ctx.beginPath(); ctx.arc(ex, ey, 1.08, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = rgba(treeInner, lerp(0.24, 0.28, dayFac));
+    ctx.beginPath(); ctx.arc(ex - 0.14, ey + 0.12, 0.64, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = rgba(treeRing, lerp(0.32, 0.36, dayFac));
+    ctx.beginPath(); ctx.arc(ex, ey, 0.10, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
