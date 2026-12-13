@@ -8,8 +8,8 @@
 
 const LAT_DEG = 34.1426;
 const LON_DEG = -118.3965;
-const STORAGE_KEY = "osbohome_latest_config_v7";
-const PREV_STORAGE_KEY = "osbohome_latest_config_v6";
+const STORAGE_KEY = "osbohome_latest_config_v8";
+const PREV_STORAGE_KEY = "osbohome_latest_config_v7";
 const PRESETS_KEY = "osbohome_saved_presets_v1";
 
 const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
@@ -35,9 +35,9 @@ const DEFAULT_ROOM_DEFS = [
     id: "Bathroom_1", label: "Bathroom 1", interior: true,
     rect: [-4.95, 4.72, -1.05, 7.50],
     fixtures: [
-      { id: "vanity", name: "Vanity Globes", pts: [[-2.5, 6.5, 2.6]], on: false },
-      { id: "main",   name: "Main Ceiling",  pts: [[-3.3, 5.9, 2.8]], on: false },
-      { id: "shower", name: "Shower Can",    pts: [[-1.6, 5.3, 2.0]], on: false },
+      { id: "vanity", name: "Vanity Globes", pts: [[-2.65, 6.5, 2.6]], on: false },
+      { id: "main",   name: "Main Ceiling",  pts: [[-3.45, 5.9, 2.8]], on: false },
+      { id: "shower", name: "Shower Light",  pts: [[-1.55, 5.38, 2.0]], on: false },
     ],
     brightness: 0.90, hex: "#eef6ff",
   },
@@ -53,7 +53,9 @@ const DEFAULT_ROOM_DEFS = [
     id: "Bedroom_2", label: "Bedroom 2", interior: true,
     rect: [-1.05, 3.58, 3.50, 7.50],
     fixtures: [
-      { id: "bed2_can", name: "Ceiling Light", pts: [[1.2, 5.5, 3.9]], on: false },
+      { id: "bed2_can",     name: "Ceiling Light",              pts: [[1.2, 5.5, 3.9]], on: false },
+      { id: "bed2_dresser", name: "Dresser",                    pts: [[-0.08, 3.98, 2.5]], on: false },
+      { id: "kids_strings", name: "Kids Colorful String Lights", kind: "colorful_strings", strand: [3.34, 7.15, 3.34, 3.85, 11, 2.55, 5.50], pts: [[2.55, 5.50, 3.2]], hex: "#ff9de2", brightness: 0.90, on: true },
     ],
     brightness: 0.85, hex: "#ffe2bd",
   },
@@ -81,6 +83,7 @@ const DEFAULT_ROOM_DEFS = [
       { id: "tripod", name: "Tripod Floor Lamp", pts: [[-5.4, -0.7, 2.7]], on: true },
       { id: "tv", name: "Living Room TV", kind: "tv", pts: [[-2.38, -0.98, 3.8]], on: true },
       { id: "mantle_fairy", name: "Mantle Fairy Plug", kind: "fairy", strand: [-3.20, -0.94, -1.55, -0.94, 9, -2.38, -0.55], pts: [[-2.38, -0.94, 2.2]], hex: "#ffd484", brightness: 0.90, on: true },
+      { id: "piano_light",  name: "Piano Light",       pts: [[0.52, 2.95, 2.8]], hex: "#ffe0b0", brightness: 0.88, on: true },
       { id: "piano_fairy",  name: "Piano Fairy Plug",  kind: "fairy", strand: [-0.14,  3.02,  1.18,  3.02, 8,  0.52,  2.65], pts: [[ 0.52,  3.02, 2.1]], hex: "#ffd484", brightness: 0.90, on: true },
     ],
     brightness: 0.90, hex: "#ffd8a8",
@@ -113,10 +116,13 @@ const DEFAULT_ROOM_DEFS = [
   {
     id: "Kitchen", label: "Kitchen", interior: true,
     rect: [5.65, -7.05, 10.15, -2.40],
+    poly: [
+      [5.65, -7.05], [10.15, -7.05], [10.15, -2.40],
+      [7.25, -2.40], [7.25, -3.80], [5.65, -3.80],
+    ],
     fixtures: [
-      { id: "main",     name: "Main Ceiling Cans", pts: [[7.8, -5.3, 3.9], [8.5, -3.4, 2.5]], on: true },
-      { id: "sink",     name: "Over-Sink Can",     pts: [[9.5, -5.2, 2.4]], on: true },
-      { id: "undercab", name: "Under-Cabinet",     pts: [[7.6, -6.5, 2.2], [9.5, -6.1, 2.0]], on: true },
+      { id: "main", name: "Main Ceiling Cans", pts: [[7.8, -5.3, 3.9], [8.5, -3.4, 2.5]], on: true },
+      { id: "sink", name: "Over-Sink Can",     pts: [[9.5, -5.2, 2.4]], on: true },
     ],
     brightness: 0.95, hex: "#fff4e2",
   },
@@ -154,21 +160,30 @@ const DEFAULT_ROOM_DEFS = [
         kind: "string_lights",
         onOffOnly: true,
         strands: [
-          [3.55, 7.15, 7.55, 7.35, 8,  0.00, -0.26],
-          [7.55, 7.35, 3.55, 4.35, 9,  0.14, -0.22],
-          [3.55, 4.35, 7.65, 3.85, 8,  0.00, -0.26],
-          [7.65, 3.85, 1.65, 2.40, 11, 0.08, -0.28],
-          [1.65, 2.40, 6.95, -0.20, 11, -0.06, -0.26],
+          [1.68, 3.45, 7.25, 3.25, 9,  0.00, -0.20],
+          [7.25, 3.25, 1.68, 2.10, 10, 0.06, -0.18],
+          [1.68, 2.10, 7.25, 1.25, 10, -0.04, -0.18],
+          [7.25, 1.25, 1.68, -0.10, 10, 0.04, -0.16],
         ],
         pts: [
-          [5.55, 7.15, 3.8],
-          [5.55, 5.75, 4.2],
-          [5.55, 4.00, 4.4],
-          [4.55, 3.00, 4.6],
-          [4.30, 1.05, 4.4],
+          [4.50, 3.10, 3.8],
+          [4.45, 1.95, 4.2],
+          [4.45, 0.70, 4.0],
         ],
         hex: "#ffc678",
         brightness: 0.92,
+        on: true,
+      },
+      {
+        id: "backyard_lights",
+        name: "Backyard Lights",
+        onOffOnly: true,
+        pts: [
+          [5.20, 7.55, 3.1], [8.20, 7.55, 3.1],
+          [10.10, 2.20, 3.1], [10.10, 5.60, 3.1],
+        ],
+        hex: "#ffd08a",
+        brightness: 0.90,
         on: true,
       },
     ],
@@ -212,16 +227,18 @@ const FURNITURE = [
   { room: "Primary_Bedroom", x: -11.82, y: 3.12, w: 0.95, h: 1.44, r: 0.04, z: 1.10 },
   { room: "Primary_Bedroom", x: -11.82, y: 6.02, w: 0.95, h: 1.42, r: 0.04, z: 1.10 },
   { room: "Bathroom_1", x: -4.85, y: 5.10, w: 0.80, h: 1.65, r: 0.15, z: 0.45 },
-  { room: "Bathroom_1", x: -2.85, y: 6.05, w: 0.62, h: 1.35, r: 0.06, z: 0.68 },
+  { room: "Bathroom_1", x: -3.05, y: 6.05, w: 0.62, h: 1.35, r: 0.06, z: 0.68 },
   { room: "Bathroom_1", x: -4.00, y: 6.95, w: 0.45, h: 0.45, r: 0.14, z: 0.42 },
   { room: "Bedroom_2", x: 0.95, y: 5.65, w: 2.25, h: 1.65, r: 0.12, z: 1.05 },
+  { room: "Bedroom_2", x: -0.82, y: 3.68, w: 1.50, h: 0.52, r: 0.06, z: 0.72 },
   { room: "Living_Room", x: -3.90, y: 1.95, w: 2.40, h: 0.86, r: 0.14, z: 0.68 },
   { room: "Living_Room", x: -5.25, y: -0.45, w: 0.92, h: 0.92, r: 0.14, z: 0.62 },
   { room: "Living_Room", x: -3.25, y: -1.12, w: 1.75, h: 0.36, r: 0.04, z: 0.85 },
   { room: "Living_Room", x: -0.20, y: 2.75, w: 1.45, h: 0.58, r: 0.06, z: 0.95 },
   { room: "Kitchen", x: 5.80, y: -6.95, w: 4.25, h: 0.68, r: 0.04, z: 0.78 },
   { room: "Kitchen", x: 9.45, y: -6.95, w: 0.65, h: 3.60, r: 0.04, z: 0.78 },
-  { room: "Kitchen", x: 6.10, y: -4.40, w: 0.85, h: 0.85, r: 0.06, z: 1.25 },
+  { room: "Kitchen", x: 5.74, y: -4.60, w: 0.86, h: 0.76, r: 0.06, z: 1.35 },
+  { room: "Kitchen", x: 6.64, y: -4.48, w: 0.58, h: 0.64, r: 0.04, z: 0.82 },
   { room: "Breakfast_Nook", x: 3.65, y: -6.95, w: 1.85, h: 0.65, r: 0.06, z: 0.65 },
   { room: "Bedroom_3", x: 3.85, y: -3.55, w: 1.85, h: 1.35, r: 0.12, z: 0.55 },
   { room: "Bedroom_3", x: 6.75, y: -2.85, w: 0.42, h: 1.45, r: 0.05, z: 0.90 },
@@ -268,8 +285,9 @@ function hydrateRooms(defs) {
     }
   } catch {}
 
+  const freshIds = new Set(["Backyard_Patio", "Kitchen", "Living_Room", "Bedroom_2", "Bathroom_1"]);
   return defs.map(def => {
-    const ov = (saved && !(migratedFromV6 && def.id === "Backyard_Patio")) ? saved[def.id] : null;
+    const ov = (saved && !(migratedFromV6 && freshIds.has(def.id))) ? saved[def.id] : null;
     const srcFixtures = (ov && Array.isArray(ov.fixtures)) ? ov.fixtures : def.fixtures;
     const hex = (ov && ov.hex) ? ov.hex : def.hex;
     const brightness = (ov && typeof ov.brightness === "number") ? ov.brightness : def.brightness;
@@ -779,14 +797,11 @@ function screenToWorld(sx, sy) {
 }
 
 function positionDrivewayClock() {
-  // Position borderless Clock, Date & Live Weather right over the Driveway!
-  const pt = worldToScreen(DRIVEWAY_ANCHOR.x, DRIVEWAY_ANCHOR.y, true);
-  const halfW = Math.max(120, (drivewayHero.offsetWidth || 240) * 0.5 + 14);
-  const halfH = Math.max(68, (drivewayHero.offsetHeight || 136) * 0.5 + 14);
-  const x = clamp(pt.x, halfW, Math.max(halfW, view.vw - halfW));
-  const y = clamp(pt.y, halfH, Math.max(halfH, view.vh - halfH));
-  drivewayHero.style.left = `${x}px`;
-  drivewayHero.style.top = `${y}px`;
+  // Anchored via CSS to bottom-left (landscape) and top-left (portrait)
+  if (drivewayHero) {
+    drivewayHero.style.left = "";
+    drivewayHero.style.top = "";
+  }
 }
 
 function zoomToRoom(room) {
@@ -831,6 +846,32 @@ function drawRoundedRect(c, x, y, w, h, r) {
   c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
   c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
   c.closePath();
+}
+
+function traceRoomPath(c, r) {
+  c.beginPath();
+  if (Array.isArray(r.poly) && r.poly.length >= 3) {
+    c.moveTo(r.poly[0][0], r.poly[0][1]);
+    for (let i = 1; i < r.poly.length; i++) c.lineTo(r.poly[i][0], r.poly[i][1]);
+    c.closePath();
+  } else {
+    const [x0, y0, x1, y1] = r.rect;
+    c.rect(x0, y0, x1 - x0, y1 - y0);
+  }
+}
+
+function pointInRoom(r, wx, wy) {
+  const [x0, y0, x1, y1] = r.rect;
+  if (wx < x0 || wx > x1 || wy < y0 || wy > y1) return false;
+  if (!Array.isArray(r.poly) || r.poly.length < 3) return true;
+  let inside = false;
+  for (let i = 0, j = r.poly.length - 1; i < r.poly.length; j = i++) {
+    const xi = r.poly[i][0], yi = r.poly[i][1];
+    const xj = r.poly[j][0], yj = r.poly[j][1];
+    const intersect = ((yi > wy) !== (yj > wy)) && (wx < (xj - xi) * (wy - yi) / (yj - yi + 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
 }
 
 function drawRoomAmbientOcclusion(c, x0, y0, x1, y1, depth = 0.68, alpha = 0.36) {
@@ -1049,9 +1090,44 @@ function drawScene() {
   for (const r of state.rooms) {
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
+    ctx.save();
+    traceRoomPath(ctx, r);
     ctx.fillStyle = rgba(floorBase, 1);
-    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.fill();
+    ctx.clip();
     drawRoomAmbientOcclusion(ctx, x0, y0, x1, y1, 0.72, 0.34 + 0.08 * dayFac);
+    ctx.restore();
+  }
+
+  // Architectural Closets between Primary Bedroom & Bathroom 1 (top -> Primary Bed, bottom -> Hallway)
+  {
+    const closetFloor = mixRgb([18, 27, 46], [84, 74, 62], dayFac);
+    ctx.fillStyle = rgba(closetFloor, 1);
+    ctx.fillRect(-6.15, 4.72, 1.20, 2.78);
+    // Subtle closet shelf/rod lines
+    ctx.strokeStyle = rgba(mixRgb([42, 54, 78], [116, 104, 88], dayFac), 0.55);
+    ctx.lineWidth = 0.04;
+    ctx.beginPath();
+    ctx.moveTo(-5.55, 6.26); ctx.lineTo(-5.55, 7.34); // Top closet hanging rod
+    ctx.moveTo(-5.98, 5.42); ctx.lineTo(-5.12, 5.42); // Bottom hall closet shelf
+    ctx.stroke();
+
+    // Bathroom 1 top-right corner: Bedroom 2 Closet ([-2.05, 6.05, -1.05, 7.50])
+    ctx.fillStyle = rgba(closetFloor, 1);
+    ctx.fillRect(-2.05, 6.05, 1.00, 1.45);
+    ctx.beginPath();
+    ctx.moveTo(-1.55, 6.22); ctx.lineTo(-1.55, 7.34);
+    ctx.stroke();
+
+    // Bathroom 1 bottom-right corner: Shower stall ([-2.05, 4.72, -1.05, 6.05])
+    ctx.fillStyle = rgba(mixRgb([26, 38, 64], [108, 102, 92], dayFac), 0.92);
+    ctx.fillRect(-2.02, 4.75, 0.94, 1.28);
+    // Shower drain
+    ctx.strokeStyle = rgba(mixRgb([58, 72, 98], [76, 70, 62], dayFac), 0.75);
+    ctx.lineWidth = 0.035;
+    ctx.beginPath();
+    ctx.arc(-1.55, 5.38, 0.11, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   // Living Room area rug
@@ -1099,7 +1175,8 @@ function drawScene() {
       const by = lerp(wy + rayY * beamLen * 0.55, rcy, 0.45);
 
       ctx.save();
-      ctx.beginPath(); ctx.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); ctx.clip();
+      traceRoomPath(ctx, rm);
+      ctx.clip();
       ctx.globalCompositeOperation = "screen";
       // Gentle room-wide warm GI lift (brighter overhead at midday)
       ctx.fillStyle = rgba(bounceColor, (0.14 + 0.09 * middayBoost) * bAmt);
@@ -1127,7 +1204,8 @@ function drawScene() {
       const [rx0, ry0, rx1, ry1] = rm.rect;
 
       ctx.save();
-      ctx.beginPath(); ctx.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); ctx.clip();
+      traceRoomPath(ctx, rm);
+      ctx.clip();
       const dx = rayX * beamLen, dy = rayY * beamLen;
 
       const halo = ctx.createLinearGradient(w.x0, w.y0, w.x0 + dx * 1.35, w.y0 + dy * 1.35);
@@ -1200,6 +1278,90 @@ function drawScene() {
   }
   drawRoundFurn(1.70, -3.50, 0.82);
 
+  // Washer & Dryer in Laundry / Breakfast Nook area (along west wall x: 3.58..4.30, y: -5.45..-3.92)
+  {
+    const wdUnits = [
+      { x: 3.60, y: -4.64, w: 0.68, h: 0.68 }, // Washer
+      { x: 3.60, y: -5.42, w: 0.68, h: 0.68 }, // Dryer
+    ];
+    for (const u of wdUnits) {
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      drawRoundedRect(ctx, u.x + 0.04, u.y - 0.04, u.w + 0.04, u.h + 0.04, 0.09);
+      ctx.fill();
+      ctx.fillStyle = rgba(mixRgb([48, 62, 90], [148, 140, 128], dayFac), 1);
+      ctx.strokeStyle = rgba(furnEdge, 0.68);
+      ctx.lineWidth = 0.04;
+      drawRoundedRect(ctx, u.x, u.y, u.w, u.h, 0.08);
+      ctx.fill(); ctx.stroke();
+      // Top-down drum / lid ring + control panel strip
+      ctx.strokeStyle = rgba(mixRgb([88, 108, 142], [92, 84, 74], dayFac), 0.72);
+      ctx.lineWidth = 0.032;
+      ctx.beginPath();
+      ctx.arc(u.x + u.w * 0.56, u.y + u.h * 0.50, 0.19, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = rgba(furnEdge, 0.50);
+      ctx.fillRect(u.x + 0.06, u.y + 0.10, 0.08, u.h - 0.20);
+      ctx.restore();
+    }
+  }
+
+  // Top-Down SUV Icon parked inside the Garage
+  {
+    const sx = -3.15, sy = -4.15;
+    const sw = 4.20, sh = 1.92;
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    // Soft under-car shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+    drawRoundedRect(ctx, -sw * 0.5 + 0.08, -sh * 0.5 - 0.10, sw + 0.14, sh + 0.14, 0.44);
+    ctx.fill();
+
+    // Side mirrors
+    ctx.fillStyle = rgba(mixRgb([42, 56, 84], [116, 112, 106], dayFac), 1);
+    drawRoundedRect(ctx, -0.78,  sh * 0.5 - 0.04, 0.28, 0.20, 0.06); ctx.fill();
+    drawRoundedRect(ctx, -0.78, -sh * 0.5 - 0.16, 0.28, 0.20, 0.06); ctx.fill();
+
+    // SUV body shell (facing West / Left toward garage door)
+    const bodyG = ctx.createLinearGradient(-sw * 0.5, -sh * 0.5, sw * 0.5, sh * 0.5);
+    bodyG.addColorStop(0, rgba(mixRgb([52, 68, 98], [134, 130, 124], dayFac), 1));
+    bodyG.addColorStop(1, rgba(mixRgb([38, 50, 74], [108, 104, 98], dayFac), 1));
+    ctx.fillStyle = bodyG;
+    ctx.strokeStyle = rgba(mixRgb([88, 110, 148], [68, 62, 54], dayFac), 0.72);
+    ctx.lineWidth = 0.045;
+    drawRoundedRect(ctx, -sw * 0.5, -sh * 0.5, sw, sh, 0.42);
+    ctx.fill();
+    ctx.stroke();
+
+    // Windshield (front = left side) & Rear window (right side)
+    ctx.fillStyle = rgba(mixRgb([18, 28, 46], [56, 66, 78], dayFac), 0.90);
+    drawRoundedRect(ctx, -1.02, -sh * 0.38, 0.64, sh * 0.76, 0.16); ctx.fill(); // Windshield
+    drawRoundedRect(ctx,  1.26, -sh * 0.35, 0.46, sh * 0.70, 0.14); ctx.fill(); // Rear glass
+
+    // Roof + panoramic glass moonroof + roof rails
+    ctx.fillStyle = rgba(mixRgb([44, 58, 86], [120, 116, 110], dayFac), 0.96);
+    drawRoundedRect(ctx, -0.44, -sh * 0.34, 1.72, sh * 0.68, 0.16); ctx.fill();
+    ctx.fillStyle = rgba(mixRgb([22, 34, 56], [66, 76, 88], dayFac), 0.75);
+    drawRoundedRect(ctx, -0.18, -sh * 0.24, 0.96, sh * 0.48, 0.10); ctx.fill();
+
+    ctx.strokeStyle = rgba(mixRgb([96, 118, 152], [178, 174, 168], dayFac), 0.55);
+    ctx.lineWidth = 0.035;
+    ctx.beginPath();
+    ctx.moveTo(-0.36,  sh * 0.31); ctx.lineTo(1.22,  sh * 0.31);
+    ctx.moveTo(-0.36, -sh * 0.31); ctx.lineTo(1.22, -sh * 0.31);
+    ctx.stroke();
+
+    // Subtle headlights (left) & taillights (right)
+    ctx.fillStyle = rgba([220, 236, 255], 0.52);
+    drawRoundedRect(ctx, -sw * 0.5 + 0.03,  sh * 0.22, 0.12, 0.36, 0.05); ctx.fill();
+    drawRoundedRect(ctx, -sw * 0.5 + 0.03, -sh * 0.22 - 0.36, 0.12, 0.36, 0.05); ctx.fill();
+    ctx.fillStyle = rgba([215, 72, 72], 0.55);
+    drawRoundedRect(ctx,  sw * 0.5 - 0.14,  sh * 0.22, 0.11, 0.34, 0.04); ctx.fill();
+    drawRoundedRect(ctx,  sw * 0.5 - 0.14, -sh * 0.22 - 0.34, 0.11, 0.34, 0.04); ctx.fill();
+    ctx.restore();
+  }
+
   // Per-Fixture High-Impact Filmic Interior Lighting (brighter, smooth screen roll-off)
   const dayAtten = 1 - 0.14 * dayFac;
   const nowSec = performance.now() * 0.001;
@@ -1224,7 +1386,8 @@ function drawScene() {
     const densityScale = 1 / Math.pow(Math.max(1, lampWeight), 0.34);
 
     ctx.save();
-    ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+    traceRoomPath(ctx, r);
+    ctx.clip();
     ctx.globalCompositeOperation = "screen";
 
     // Soft room-wide GI bounce from regular lights
@@ -1267,6 +1430,41 @@ function drawScene() {
         ctx.moveTo(tx - 0.64, ty - 0.04);
         ctx.lineTo(tx + 0.64, ty - 0.04);
         ctx.stroke();
+        continue;
+      }
+
+      if (f.kind === "colorful_strings" && f.strand) {
+        // Kids Colorful String Lights along Bedroom 2 wall!
+        const [sx0, sy0, sx1, sy1, count, gx, gy] = f.strand;
+        const kidCols = [
+          [255, 82, 130], [255, 198, 56], [64, 230, 152], [72, 186, 255], [196, 114, 255],
+        ];
+        const fgain = f.curBright * dayAtten;
+        const glowR = (f.pts[0] && f.pts[0][2]) ? f.pts[0][2] : 3.0;
+        const fglow = ctx.createRadialGradient(gx, gy, 0.08, gx, gy, glowR);
+        fglow.addColorStop(0.00, rgba([255, 178, 224], 0.34 * fgain));
+        fglow.addColorStop(0.50, rgba([132, 192, 255], 0.16 * fgain));
+        fglow.addColorStop(1.00, rgba([132, 192, 255], 0));
+        ctx.fillStyle = fglow;
+        ctx.beginPath(); ctx.arc(gx, gy, glowR, 0, Math.PI * 2); ctx.fill();
+
+        for (let i = 0; i < count; i++) {
+          const t = count > 1 ? i / (count - 1) : 0.5;
+          const bx = lerp(sx0, sx1, t) - Math.sin(t * Math.PI * 3) * 0.06;
+          const by = lerp(sy0, sy1, t);
+          const col = kidCols[i % kidCols.length];
+          const tw = 0.72 + 0.28 * Math.sin(nowSec * 3.2 + i * 1.15);
+          const bg = ctx.createRadialGradient(bx, by, 0.015, bx, by, 0.36);
+          bg.addColorStop(0, rgba(col, 0.90 * tw * f.curBright));
+          bg.addColorStop(1, rgba(col, 0));
+          ctx.fillStyle = bg;
+          ctx.beginPath(); ctx.arc(bx, by, 0.36, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = rgba(col, 0.96 * f.curBright);
+          ctx.beginPath(); ctx.arc(bx, by, 0.062, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = rgba([255, 252, 245], 0.92 * tw * f.curBright);
+          ctx.beginPath(); ctx.arc(bx, by, 0.028, 0, Math.PI * 2); ctx.fill();
+        }
         continue;
       }
 
@@ -1448,20 +1646,41 @@ function drawScene() {
   ctx.lineWidth = 0.22; ctx.lineJoin = "miter";
   for (const r of state.rooms) {
     if (!r.interior) continue;
-    const [x0, y0, x1, y1] = r.rect;
-    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    traceRoomPath(ctx, r);
+    ctx.stroke();
   }
+  // Closet & Shower interior partition walls
+  ctx.strokeRect(-6.15, 6.10, 1.20, 1.40); // Primary Bed closet
+  ctx.strokeRect(-6.15, 4.72, 1.20, 1.38); // Hallway closet
+  ctx.strokeRect(-2.05, 6.05, 1.00, 1.45); // Bedroom 2 closet
+  ctx.strokeRect(-2.05, 4.72, 1.00, 1.33); // Bathroom 1 shower
+
   ctx.strokeStyle = rgba(wallRim, 0.58);
   ctx.lineWidth = 0.04;
   for (const r of state.rooms) {
     if (!r.interior) continue;
-    const [x0, y0, x1, y1] = r.rect;
-    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    traceRoomPath(ctx, r);
+    ctx.stroke();
   }
+  ctx.strokeRect(-6.15, 6.10, 1.20, 1.40);
+  ctx.strokeRect(-6.15, 4.72, 1.20, 1.38);
+  ctx.strokeRect(-2.05, 6.05, 1.00, 1.45);
+  ctx.strokeRect(-2.05, 4.72, 1.00, 1.33);
+
   ctx.strokeStyle = rgba(floorBase, 0.92);
   ctx.lineWidth = 0.24;
   for (const p of PORTALS) {
     ctx.beginPath(); ctx.moveTo(p.x0, p.y0); ctx.lineTo(p.x1, p.y1); ctx.stroke();
+  }
+  // Closet & shower doorway openings
+  const closetOpenings = [
+    [-6.15, 6.38, -6.15, 7.22], // Top closet -> Primary Bedroom
+    [-5.92, 4.72, -5.18, 4.72], // Bottom closet -> Hallway
+    [-1.05, 6.32, -1.05, 7.22], // Bedroom 2 closet -> Bedroom 2
+    [-2.05, 5.02, -2.05, 5.78], // Shower glass entry -> Bathroom 1
+  ];
+  for (const [ox0, oy0, ox1, oy1] of closetOpenings) {
+    ctx.beginPath(); ctx.moveTo(ox0, oy0); ctx.lineTo(ox1, oy1); ctx.stroke();
   }
   ctx.strokeStyle = rgba(mixRgb([130, 175, 218], [235, 246, 255], dayFac), 0.92);
   ctx.lineWidth = 0.11;
@@ -1556,13 +1775,11 @@ function drawScene() {
     ctx.restore();
     ctx.restore();
 
-    // 2. Front-of-House & Front Fence Multicolor String Lights
+    // 2. Front-of-House Multicolor String Lights (eaves & facade only)
     const frontSegments = [
-      [-13.05, 7.75, -13.05,-1.25], // Front yard picket fence
       [-11.98, 7.45, -11.98, 3.05], // Primary Bedroom west facade
       [-11.98, 3.05,  -8.16, 3.05], // Primary Bedroom front step
       [ -8.16, 3.05,  -8.16, 1.08], // Foyer west facade
-      [ -8.32, 1.08,  -8.32,-1.32], // Front porch overhang
       [ -6.22,-1.18,  -6.22,-7.05], // Garage front facade
     ];
     ctx.save();
@@ -2006,8 +2223,8 @@ canvas.addEventListener("click", (e) => {
   }
 
   const hit =
-    state.rooms.find(r => r.interior && wx >= r.rect[0] && wx <= r.rect[2] && wy >= r.rect[1] && wy <= r.rect[3]) ||
-    state.rooms.find(r => !r.interior && wx >= r.rect[0] && wx <= r.rect[2] && wy >= r.rect[1] && wy <= r.rect[3]);
+    state.rooms.find(r => r.interior && pointInRoom(r, wx, wy)) ||
+    state.rooms.find(r => !r.interior && pointInRoom(r, wx, wy));
 
   if (!hit) {
     if (state.openSheet) setOpenSheet(null);
