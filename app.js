@@ -1151,11 +1151,12 @@ function drawScene() {
       const gain = f.curBright * densityScale * extDayAtten;
       const fCol = richLightRgb(f.curR, f.curG, f.curB);
       for (const [lx, ly, rad] of f.pts) {
-        const effRad = rad * 0.78;
+        const effRad = rad * lerp(1.12, 0.78, dayFac);
         const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, effRad);
         g.addColorStop(0.00, rgba(fCol, 0.72 * gain));
-        g.addColorStop(0.36, rgba(fCol, 0.34 * gain));
-        g.addColorStop(0.72, rgba(fCol, 0.10 * gain));
+        g.addColorStop(0.28, rgba(fCol, 0.40 * gain));
+        g.addColorStop(0.58, rgba(fCol, 0.16 * gain));
+        g.addColorStop(0.82, rgba(fCol, 0.045 * gain));
         g.addColorStop(1.00, rgba(fCol, 0));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
@@ -1944,11 +1945,12 @@ function drawScene() {
       const fCol = richLightRgb(f.curR, f.curG, f.curB);
       const pureCol = [f.curR, f.curG, f.curB];
       for (const [lx, ly, rad] of f.pts) {
-        const effRad = rad * 0.72;
+        const effRad = rad * lerp(1.24, 0.76, dayFac);
         const g = ctx.createRadialGradient(lx, ly, 0.03, lx, ly, effRad);
-        g.addColorStop(0.00, rgba(fCol, 0.78 * gain));
-        g.addColorStop(0.28, rgba(fCol, 0.44 * gain));
-        g.addColorStop(0.62, rgba(fCol, 0.13 * gain));
+        g.addColorStop(0.00, rgba(fCol, 0.80 * gain));
+        g.addColorStop(0.22, rgba(fCol, 0.50 * gain));
+        g.addColorStop(0.48, rgba(fCol, 0.24 * gain));
+        g.addColorStop(0.76, rgba(fCol, 0.075 * gain));
         g.addColorStop(1.00, rgba(fCol, 0.00));
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
