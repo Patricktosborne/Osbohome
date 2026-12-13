@@ -333,6 +333,7 @@ html, body {
 .dock-tr-wrap {
   position: static;
   z-index: 20;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -343,8 +344,41 @@ html, body {
   position: static;
   top: auto;
   right: auto;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
 }
-.dock-br { bottom: max(14px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); }
+.dock-tr-wrap .dock-tr .squircle-tile {
+  width: 100%;
+  height: var(--tr-tile-h, 68px);
+  border-radius: 18px;
+}
+.dock-tr-wrap .dock-tr .tile-icon {
+  font-size: var(--tr-icon-sz, 1.35rem);
+}
+.dock-tr-wrap .dock-tr .tile-label {
+  font-size: var(--tr-lbl-sz, 0.78rem);
+}
+.dock-br {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  right: max(10px, env(safe-area-inset-right));
+  gap: 5px;
+}
+.dock-br .squircle-tile.compact {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  opacity: 0.62;
+  padding: 0;
+}
+.dock-br .squircle-tile.compact:hover {
+  opacity: 0.95;
+}
+.dock-br .tile-icon-sm {
+  font-size: 0.76rem;
+}
 
 /* Christmas Lights Dropdown under Top-Right Squircles */
 .xmas-dropdown {

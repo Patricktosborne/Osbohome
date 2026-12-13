@@ -13,7 +13,7 @@ const PREV_STORAGE_KEY = "osbohome_latest_config_v9";
 const LAYOUT_STORAGE_KEY = "osbohome_layout_v1";
 const PRESETS_KEY = "osbohome_saved_presets_v1";
 
-const WORLD = { minX: -13.4, maxX: 11.4, minY: -8.0, maxY: 8.6 };
+const WORLD = { minX: -12.6, maxX: 10.7, minY: -7.5, maxY: 7.9 };
 const WORLD_W = WORLD.maxX - WORLD.minX;
 const WORLD_H = WORLD.maxY - WORLD.minY;
 const MID_X = 0.5 * (WORLD.minX + WORLD.maxX);
@@ -1028,11 +1028,11 @@ function updateViewport() {
   const orientationChanged = view.initialized && view.orientation !== orientation;
   document.documentElement.setAttribute("data-orientation", orientation);
 
-  // Give comfortable breathing room around the top/bottom docks in both horizontal & vertical modes
+  // Zoom in cleanly so the floorplan fills the frame with balanced margins
   const effW = rotated ? WORLD_H : WORLD_W;
   const effH = rotated ? WORLD_W : WORLD_H;
-  const padW = rotated ? 0.92 : 0.90;
-  const padH = rotated ? 0.86 : 0.82;
+  const padW = rotated ? 0.96 : 0.95;
+  const padH = rotated ? 0.93 : 0.92;
   const tgtBaseScale = Math.min((vw * padW) / effW, (vh * padH) / effH);
   const tgtRot = rotated ? Math.PI / 2 : 0;
 
@@ -1104,25 +1104,33 @@ function positionDrivewayClock() {
   const boxLeft   = Math.min(c0.x, c1.x, c2.x, c3.x);
   const boxRight  = Math.max(c0.x, c1.x, c2.x, c3.x);
   const boxTop    = Math.min(c0.y, c1.y, c2.y, c3.y);
-  const boxW      = Math.max(185, boxRight - boxLeft - 14);
+  const boxW      = Math.max(190, Math.round(boxRight - boxLeft - 14));
 
   const rightPad = Math.max(12, Math.round(view.vw - boxRight));
   // Align the top of the clock digits flush with the top wall of the house
-  const topPx = Math.max(8, Math.round(boxTop - 5));
+  const topPx = Math.max(8, Math.round(boxTop - 8));
 
   stack.style.top = `${topPx}px`;
   stack.style.right = `${rightPad}px`;
-  stack.style.maxWidth = `${Math.round(boxW)}px`;
+  stack.style.width = `${boxW}px`;
+  stack.style.maxWidth = `${boxW}px`;
 
-  // Dynamically size clock & date/weather line so it fits cleanly inside the backyard pocket without ever overlapping Boys Room
+  // Dynamically scale clock (without AM/PM!) + date/weather + 3 corner buttons to boldly fill the backyard square
   const timeEl = document.getElementById("heroClock");
   const dateEl = document.getElementById("heroDate");
   const wxEl = document.getElementById("weatherTileBtn");
-  const clockPx = clamp(Math.round(boxW * 0.215), 34, 96);
-  const subPx = clamp(Math.round(boxW * 0.042), 11, 20);
+  const clockPx = clamp(Math.round(boxW * 0.35), 44, 150);
+  const subPx = clamp(Math.round(boxW * 0.052), 12, 23);
+  const tileH = clamp(Math.round(boxW * 0.23), 52, 92);
+  const iconSz = clamp(Math.round(tileH * 0.32), 17, 28);
+  const lblSz = clamp(Math.round(tileH * 0.175), 10, 14);
+
   if (timeEl) timeEl.style.fontSize = `${clockPx}px`;
   if (dateEl) dateEl.style.fontSize = `${subPx}px`;
   if (wxEl) wxEl.style.fontSize = `${subPx}px`;
+  stack.style.setProperty("--tr-tile-h", `${tileH}px`);
+  stack.style.setProperty("--tr-icon-sz", `${iconSz}px`);
+  stack.style.setProperty("--tr-lbl-sz", `${lblSz}px`);
 }
 
 function zoomToRoom(room) {
@@ -1255,7 +1263,7 @@ function drawScene() {
   sunColor = mixRgb(sunColor, [255, 244, 222], smoothstep(26, 56, elVis));
   sunColor = mixRgb(sunColor, [255, 78, 16], sunsetPeak * 0.65);
 
-  const extBgMul = lerp(0.85, 0.54, dayFac);
+  const extBgMul = lerp(0.85, 0.96, dayFac);
   ctx.fillStyle = rgba(yardBg.map(v => v * extBgMul), 1);
   ctx.fillRect(0, 0, view.vw, view.vh);
 
@@ -1273,12 +1281,15 @@ function drawScene() {
   ectx.clearRect(0, 0, view.vw, view.vh);
   applyWorldTransform(ectx);
 
-  const extMul = lerp(0.82, 0.56, dayFac);
-  const extWarmTint = mixRgb([158, 108, 68], [174, 84, 38], isEvening);
+  const extMul = lerp(0.82, 1.0, dayFac);
+  const extWarmTint = mixRgb([188, 134, 88], [198, 102, 50], isEvening);
   const extWarmAmt = goldenFac * 0.34 + sunsetPeak * 0.24;
-  const yardLawn = mixRgb(mixRgb([8, 9, 12], [144, 136, 122], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
-  const concrete = mixRgb(mixRgb([9, 10, 13], [150, 142, 128], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
-  const woodDeck = mixRgb(mixRgb([9, 10, 12], [147, 138, 123], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
+  const lawnDayCol = isRainMode ? [146, 152, 158] : [224, 216, 198];
+  const concDayCol = isRainMode ? [154, 158, 164] : [236, 229, 214];
+  const deckDayCol = isRainMode ? [144, 148, 152] : [220, 208, 188];
+  const yardLawn = mixRgb(mixRgb([8, 9, 12], lawnDayCol, dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
+  const concrete = mixRgb(mixRgb([9, 10, 13], concDayCol, dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
+  const woodDeck = mixRgb(mixRgb([9, 10, 12], deckDayCol, dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
 
   ectx.fillStyle = rgba(yardLawn, 1);
   ectx.fillRect(-18, -12, 36, 26);
@@ -1384,13 +1395,35 @@ function drawScene() {
     const tSec = performance.now() * 0.001;
     ectx.save();
     // House footprint shadow
-    ectx.fillStyle = `rgba(12, 10, 8, ${0.34 * sunStrength})`;
+    ectx.fillStyle = `rgba(18, 16, 14, ${0.38 * sunStrength})`;
     ectx.save();
     ectx.translate(rayX * shadowLen * 0.46, rayY * shadowLen * 0.46);
     ectx.fillRect(-11.9, 3.05, 15.4, 4.45);
     ectx.fillRect(-8.10, -7.05, 11.6, 10.63);
     ectx.fillRect(3.50, -7.05, 6.65, 6.69);
     ectx.restore();
+
+    // Shadows cast into the frame from perimeter fences & neighboring houses (N, E, S)
+    {
+      ectx.save();
+      // Perimeter wood fence shadows (cast inward from N y=8.5, E x=11.1, S y=-7.9)
+      ectx.fillStyle = `rgba(16, 15, 14, ${0.26 * sunStrength})`;
+      const fDx = rayX * shadowLen * 0.34, fDy = rayY * shadowLen * 0.34;
+      // North property fence
+      ectx.fillRect(-16 + fDx, 8.45 + fDy, 29, 0.9);
+      // East (backyard) property fence
+      ectx.fillRect(11.05 + fDx, -9.0 + fDy, 0.9, 18.5);
+      // South property fence
+      ectx.fillRect(-16 + fDx, -8.55 + fDy, 29, 0.9);
+
+      // Neighboring house masses casting sweeping soft shadows into the edges of the lot
+      ectx.fillStyle = `rgba(14, 13, 12, ${0.24 * sunStrength})`;
+      const nDx = rayX * shadowLen * 0.92, nDy = rayY * shadowLen * 0.92;
+      ectx.fillRect(-11.0 + nDx,  10.8 + nDy, 18.5, 5.5); // North neighbor house
+      ectx.fillRect( 13.2 + nDx,  -5.5 + nDy,  6.0, 14.0); // East (rear) neighbor house
+      ectx.fillRect( -9.5 + nDx, -14.8 + nDy, 19.0, 5.5); // South neighbor house
+      ectx.restore();
+    }
 
     // Big soft animated shadow cast by the large Eucalyptus tree in front of the front door
     {
@@ -1399,54 +1432,52 @@ function drawScene() {
       const swayY = Math.cos(tSec * 0.44 + 0.6) * 0.11;
       const sx = ex + rayX * shadowLen * 0.88 + swayX;
       const sy = ey + rayY * shadowLen * 0.88 + swayY;
-      const treeShadR = 2.65 + 0.18 * Math.sin(tSec * 0.62);
+      const treeShadR = 2.75 + 0.18 * Math.sin(tSec * 0.62);
       const tsg = ectx.createRadialGradient(sx, sy, 0.25, sx, sy, treeShadR);
-      tsg.addColorStop(0.00, `rgba(10, 9, 8, ${0.42 * sunStrength})`);
-      tsg.addColorStop(0.55, `rgba(10, 9, 8, ${0.24 * sunStrength})`);
-      tsg.addColorStop(1.00, "rgba(10, 9, 8, 0)");
+      tsg.addColorStop(0.00, `rgba(12, 11, 10, ${0.52 * sunStrength})`);
+      tsg.addColorStop(0.55, `rgba(12, 11, 10, ${0.30 * sunStrength})`);
+      tsg.addColorStop(1.00, "rgba(12, 11, 10, 0)");
       ectx.fillStyle = tsg;
       ectx.beginPath(); ectx.arc(sx, sy, treeShadR, 0, Math.PI * 2); ectx.fill();
-      // Secondary organic branch lobe on the big tree shadow
       const sx2 = sx + 0.95 * Math.cos(tSec * 0.28 + 0.5), sy2 = sy + 0.85 * Math.sin(tSec * 0.24);
-      const tsg2 = ectx.createRadialGradient(sx2, sy2, 0.15, sx2, sy2, 1.85);
-      tsg2.addColorStop(0.00, `rgba(10, 9, 8, ${0.28 * sunStrength})`);
-      tsg2.addColorStop(1.00, "rgba(10, 9, 8, 0)");
+      const tsg2 = ectx.createRadialGradient(sx2, sy2, 0.15, sx2, sy2, 1.95);
+      tsg2.addColorStop(0.00, `rgba(12, 11, 10, ${0.34 * sunStrength})`);
+      tsg2.addColorStop(1.00, "rgba(12, 11, 10, 0)");
       ectx.fillStyle = tsg2;
-      ectx.beginPath(); ectx.arc(sx2, sy2, 1.85, 0, Math.PI * 2); ectx.fill();
+      ectx.beginPath(); ectx.arc(sx2, sy2, 1.95, 0, Math.PI * 2); ectx.fill();
     }
 
-    // Constantly moving, subtle animated dappled sunlight through trees on the exterior ground around the house
+    // Constantly moving, clear animated dappled tree shadows & sunlight pools on the exterior ground
     {
-      const dapCount = IS_LITE_DEVICE ? 14 : 26;
-      // Soft drifting tree-canopy shade pockets
+      const dapCount = IS_LITE_DEVICE ? 16 : 30;
       for (let i = 0; i < dapCount; i++) {
         const ang = i * 2.39996;
-        const bx = -15.0 + ((i * 4.37) % 28.5);
-        const by = -8.2 + ((i * 3.13) % 17.2);
-        const ox = Math.sin(tSec * (0.34 + (i % 4) * 0.08) + ang) * 0.42;
-        const oy = Math.cos(tSec * (0.28 + (i % 3) * 0.09) + ang * 1.3) * 0.36;
-        const rad = 1.05 + (i % 4) * 0.38;
-        const breathe = 0.72 + 0.28 * Math.sin(tSec * 0.48 + i * 0.9);
-        const sg = ectx.createRadialGradient(bx + ox, by + oy, 0.1, bx + ox, by + oy, rad);
-        sg.addColorStop(0.0, `rgba(10, 10, 9, ${(0.14 * sunStrength * breathe).toFixed(3)})`);
-        sg.addColorStop(1.0, "rgba(10, 10, 9, 0)");
+        const bx = -14.5 + ((i * 4.37) % 27.5);
+        const by = -8.0 + ((i * 3.13) % 16.5);
+        const ox = Math.sin(tSec * (0.36 + (i % 4) * 0.08) + ang) * 0.45;
+        const oy = Math.cos(tSec * (0.30 + (i % 3) * 0.09) + ang * 1.3) * 0.38;
+        const rad = 0.95 + (i % 4) * 0.36;
+        const breathe = 0.76 + 0.24 * Math.sin(tSec * 0.52 + i * 0.9);
+        const sg = ectx.createRadialGradient(bx + ox, by + oy, 0.08, bx + ox, by + oy, rad);
+        sg.addColorStop(0.0, `rgba(14, 13, 12, ${(0.28 * sunStrength * breathe).toFixed(3)})`);
+        sg.addColorStop(0.6, `rgba(14, 13, 12, ${(0.12 * sunStrength * breathe).toFixed(3)})`);
+        sg.addColorStop(1.0, "rgba(14, 13, 12, 0)");
         ectx.fillStyle = sg;
         ectx.beginPath(); ectx.arc(bx + ox, by + oy, rad, 0, Math.PI * 2); ectx.fill();
       }
-      // Subtle shimmering golden-sunlight dapple spots filtering between leaves
       ectx.save();
       ectx.globalCompositeOperation = "screen";
       for (let i = 0; i < dapCount; i++) {
         const ang = i * 1.91 + 0.7;
-        const bx = -14.2 + ((i * 5.19) % 27.5);
-        const by = -7.6 + ((i * 2.71) % 16.4);
-        const ox = Math.cos(tSec * (0.42 + (i % 5) * 0.07) + ang) * 0.36;
-        const oy = Math.sin(tSec * (0.36 + (i % 4) * 0.08) + ang * 1.2) * 0.32;
-        const rad = 0.65 + (i % 3) * 0.32;
-        const shimmer = 0.58 + 0.42 * Math.sin(tSec * (0.65 + (i % 3) * 0.18) + i * 1.7);
-        const dg = ectx.createRadialGradient(bx + ox, by + oy, 0.05, bx + ox, by + oy, rad);
-        dg.addColorStop(0.0, rgba(sunColor, 0.14 * sunStrength * shimmer));
-        dg.addColorStop(0.55, rgba(sunColor, 0.05 * sunStrength * shimmer));
+        const bx = -14.0 + ((i * 5.19) % 27.0);
+        const by = -7.5 + ((i * 2.71) % 16.0);
+        const ox = Math.cos(tSec * (0.44 + (i % 5) * 0.07) + ang) * 0.38;
+        const oy = Math.sin(tSec * (0.38 + (i % 4) * 0.08) + ang * 1.2) * 0.34;
+        const rad = 0.58 + (i % 3) * 0.30;
+        const shimmer = 0.62 + 0.38 * Math.sin(tSec * (0.68 + (i % 3) * 0.18) + i * 1.7);
+        const dg = ectx.createRadialGradient(bx + ox, by + oy, 0.04, bx + ox, by + oy, rad);
+        dg.addColorStop(0.0, rgba(sunColor, 0.24 * sunStrength * shimmer));
+        dg.addColorStop(0.55, rgba(sunColor, 0.09 * sunStrength * shimmer));
         dg.addColorStop(1.0, rgba(sunColor, 0));
         ectx.fillStyle = dg;
         ectx.beginPath(); ectx.arc(bx + ox, by + oy, rad, 0, Math.PI * 2); ectx.fill();
@@ -1553,7 +1584,7 @@ function drawScene() {
   // Subtle frosted-glass veil + micro-grain over everything outside the house footprint
   ctx.save();
   ctx.fillStyle = dayFac > 0.35
-    ? `rgba(244, 238, 228, ${0.22 * dayFac})`
+    ? `rgba(255, 250, 240, ${0.10 * dayFac})`
     : `rgba(12, 18, 32, ${0.20 * (1 - dayFac)})`;
   ctx.fillRect(0, 0, view.vw, view.vh);
   const fp = getFrostPattern();
@@ -4168,7 +4199,7 @@ function syncTimeDisplays() {
   const { elDeg, azDeg } = computeSun(state.displayHour);
   const tStr = formatHour(state.displayHour);
   timeSlider.value = state.displayHour;
-  heroClock.textContent = tStr;
+  heroClock.textContent = tStr.replace(/\s*[AP]M$/i, "");
   timeClock.textContent = tStr;
   heroDate.textContent = getStudioCityDateLabel();
   const phase = elDeg < -4 ? "Night" : (elDeg < 4 ? "Twilight" : (elDeg < 16 ? "Golden Hour" : "Daylight"));
