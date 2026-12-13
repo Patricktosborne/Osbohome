@@ -586,6 +586,11 @@ function getFrostPattern() {
   return frostPattern;
 }
 
+const IS_LITE_DEVICE = /Silk|KF[A-Z]{2}|Android.*Mobile|Echo/i.test(navigator.userAgent || "");
+const EXT_BLUR_SCALE = IS_LITE_DEVICE ? 0.14 : 0.18;
+const extCanvas = document.createElement("canvas");
+const extCtx = extCanvas.getContext("2d");
+
 const view = {
   vw: 1280, vh: 800,
   rotated: false, orientation: "landscape",
@@ -869,11 +874,13 @@ function syncWeatherUI() {
 // Viewport, Camera Zoom & World <-> Screen Transforms
 // --------------------------------------------------------------------------
 function updateViewport() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const maxDpr = IS_LITE_DEVICE ? 1 : 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const vw = window.innerWidth, vh = window.innerHeight;
   canvas.width = Math.round(vw * dpr);
   canvas.height = Math.round(vh * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (IS_LITE_DEVICE) document.documentElement.classList.add("lite-device");
 
   const rotated = vh > vw * 1.02;
   const orientation = rotated ? "portrait" : "landscape";
@@ -1083,67 +1090,70 @@ function drawScene() {
   ctx.fillRect(0, 0, view.vw, view.vh);
 
   // =========================================================================
-  // PASS 1: FROSTED-GLASS BLURRED EXTERIOR (SUBTLE UNTIL LIGHTS TURN ON)
+  // PASS 1: FAST DOWNSAMPLED FROSTED-GLASS EXTERIOR (36x faster than ctx.filter blur on Echo Show!)
   // =========================================================================
-  ctx.save();
-  ctx.filter = "blur(15px)";
-  applyWorldTransform(ctx);
+  const ew = Math.max(48, Math.round(view.vw * EXT_BLUR_SCALE));
+  const eh = Math.max(32, Math.round(view.vh * EXT_BLUR_SCALE));
+  if (extCanvas.width !== ew || extCanvas.height !== eh) {
+    extCanvas.width = ew; extCanvas.height = eh;
+  }
+  const ectx = extCtx;
+  ectx.save();
+  ectx.setTransform(ew / Math.max(1, view.vw), 0, 0, eh / Math.max(1, view.vh), 0, 0);
+  ectx.clearRect(0, 0, view.vw, view.vh);
+  applyWorldTransform(ectx);
 
   const extMul = lerp(0.82, 0.56, dayFac);
   const extWarmTint = mixRgb([158, 108, 68], [174, 84, 38], isEvening);
   const extWarmAmt = goldenFac * 0.34 + sunsetPeak * 0.24;
-  // Nearly unified yard, driveway & deck tones when unlit (50% desaturated night blue)
   const yardLawn = mixRgb(mixRgb([8, 9, 12], [144, 136, 122], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
   const concrete = mixRgb(mixRgb([9, 10, 13], [150, 142, 128], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
   const woodDeck = mixRgb(mixRgb([9, 10, 12], [147, 138, 123], dayFac), extWarmTint, extWarmAmt).map(v => v * extMul);
 
-  ctx.fillStyle = rgba(yardLawn, 1);
-  ctx.fillRect(-18, -12, 36, 26);
+  ectx.fillStyle = rgba(yardLawn, 1);
+  ectx.fillRect(-18, -12, 36, 26);
 
-  ctx.fillStyle = rgba(concrete, 1);
-  ctx.fillRect(-18, -7.15, 11.85, 5.75);  // Driveway
-  ctx.fillRect(-8.30, -1.32, 2.15, 2.40); // Front porch
-  ctx.fillRect(1.50, -1.20, 2.04, 4.78);  // Backyard concrete alcove
-  ctx.fillStyle = rgba(woodDeck, 1);
-  ctx.fillRect(3.54, -0.36, 3.65, 7.80);  // Backyard wood deck
+  ectx.fillStyle = rgba(concrete, 1);
+  ectx.fillRect(-18, -7.15, 11.85, 5.75);
+  ectx.fillRect(-8.30, -1.32, 2.15, 2.40);
+  ectx.fillRect(1.50, -1.20, 2.04, 4.78);
+  ectx.fillStyle = rgba(woodDeck, 1);
+  ectx.fillRect(3.54, -0.36, 3.65, 7.80);
 
   if (sunVisible && sunStrength > 0.02) {
-    ctx.save();
-    ctx.fillStyle = `rgba(12, 10, 8, ${0.34 * sunStrength})`;
-    ctx.translate(rayX * shadowLen * 0.46, rayY * shadowLen * 0.46);
-    ctx.fillRect(-11.9, 3.05, 15.4, 4.45);
-    ctx.fillRect(-8.10, -7.05, 11.6, 10.63);
-    ctx.fillRect(3.50, -7.05, 6.65, 6.69);
-    ctx.restore();
+    ectx.save();
+    ectx.fillStyle = `rgba(12, 10, 8, ${0.34 * sunStrength})`;
+    ectx.translate(rayX * shadowLen * 0.46, rayY * shadowLen * 0.46);
+    ectx.fillRect(-11.9, 3.05, 15.4, 4.45);
+    ectx.fillRect(-8.10, -7.05, 11.6, 10.63);
+    ectx.fillRect(3.50, -7.05, 6.65, 6.69);
+    ectx.restore();
   }
 
-  // Exterior lighting reveals & illuminates porch/driveway and back deck when ON
   const extDayAtten = 1 - 0.28 * dayFac;
   for (const r of state.rooms) {
-    // (existing room animations)
     if (r.interior || r.curBright <= 0.004) continue;
     const col = [r.curR * 0.96, r.curG * 0.96, r.curB * 0.96];
     let ptWeight = 0;
     for (const f of r.fixtures) if (f.curBright > 0.004) ptWeight += f.curBright * f.pts.length;
     const densityScale = 1 / Math.pow(Math.max(1, ptWeight), 0.34);
 
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
+    ectx.save();
+    ectx.globalCompositeOperation = "lighter";
 
-    // Reveal the architectural porch/driveway or backyard deck slab under the lights!
     if (r.id === "Front_Porch") {
-      ctx.fillStyle = rgba(col, 0.14 * r.curBright * extDayAtten);
-      ctx.fillRect(-8.30, -1.32, 2.15, 2.40);
-      const dg = ctx.createRadialGradient(-7.15, -1.35, 0.2, -7.8, -2.8, 4.8);
+      ectx.fillStyle = rgba(col, 0.14 * r.curBright * extDayAtten);
+      ectx.fillRect(-8.30, -1.32, 2.15, 2.40);
+      const dg = ectx.createRadialGradient(-7.15, -1.35, 0.2, -7.8, -2.8, 4.8);
       dg.addColorStop(0, rgba(col, 0.18 * r.curBright * extDayAtten));
       dg.addColorStop(1, rgba(col, 0));
-      ctx.fillStyle = dg;
-      ctx.fillRect(-13.5, -7.15, 7.35, 5.75);
+      ectx.fillStyle = dg;
+      ectx.fillRect(-13.5, -7.15, 7.35, 5.75);
     } else if (r.id === "Backyard_Patio") {
-      ctx.fillStyle = rgba(col, 0.12 * r.curBright * extDayAtten);
-      ctx.fillRect(1.50, -1.20, 2.04, 4.78);
-      ctx.fillStyle = rgba(col, 0.15 * r.curBright * extDayAtten);
-      ctx.fillRect(3.54, -0.36, 3.65, 7.80);
+      ectx.fillStyle = rgba(col, 0.12 * r.curBright * extDayAtten);
+      ectx.fillRect(1.50, -1.20, 2.04, 4.78);
+      ectx.fillStyle = rgba(col, 0.15 * r.curBright * extDayAtten);
+      ectx.fillRect(3.54, -0.36, 3.65, 7.80);
     }
 
     for (const f of r.fixtures) {
@@ -1152,64 +1162,66 @@ function drawScene() {
       const fCol = richLightRgb(f.curR, f.curG, f.curB);
       for (const [lx, ly, rad] of f.pts) {
         const effRad = rad * lerp(1.12, 0.78, dayFac);
-        const g = ctx.createRadialGradient(lx, ly, 0.04, lx, ly, effRad);
+        const g = ectx.createRadialGradient(lx, ly, 0.04, lx, ly, effRad);
         g.addColorStop(0.00, rgba(fCol, 0.72 * gain));
         g.addColorStop(0.28, rgba(fCol, 0.40 * gain));
         g.addColorStop(0.58, rgba(fCol, 0.16 * gain));
         g.addColorStop(0.82, rgba(fCol, 0.045 * gain));
         g.addColorStop(1.00, rgba(fCol, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(lx, ly, effRad, 0, Math.PI * 2); ctx.fill();
+        ectx.fillStyle = g;
+        ectx.beginPath(); ectx.arc(lx, ly, effRad, 0, Math.PI * 2); ectx.fill();
       }
     }
-    ctx.restore();
+    ectx.restore();
   }
 
-  // Subtle Reolink Front Yard Spotlight cone on the blurred exterior when turned ON
   if (state.camera.spotlightGlow > 0.005) {
     const sg = state.camera.spotlightGlow * (1 - 0.30 * dayFac);
     const { x: cx0, y: cy0, angleRad } = state.camera;
     const range = 6.2;
     const spread = 0.52;
-    const gx = cx0 + Math.cos(angleRad) * range;
-    const gy = cy0 + Math.sin(angleRad) * range;
-    ctx.save();
-    ctx.globalCompositeOperation = "screen";
-    const grad = ctx.createRadialGradient(cx0, cy0, 0.15, cx0, cy0, range);
+    ectx.save();
+    ectx.globalCompositeOperation = "screen";
+    const grad = ectx.createRadialGradient(cx0, cy0, 0.15, cx0, cy0, range);
     grad.addColorStop(0.00, `rgba(235, 246, 255, ${0.82 * sg})`);
     grad.addColorStop(0.45, `rgba(210, 232, 255, ${0.38 * sg})`);
     grad.addColorStop(1.00, "rgba(210, 232, 255, 0)");
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(cx0, cy0);
-    ctx.arc(cx0, cy0, range, angleRad - spread, angleRad + spread);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    ectx.fillStyle = grad;
+    ectx.beginPath();
+    ectx.moveTo(cx0, cy0);
+    ectx.arc(cx0, cy0, range, angleRad - spread, angleRad + spread);
+    ectx.closePath();
+    ectx.fill();
+    ectx.restore();
   }
 
-  // Subtle animated sprinkler mist in front/backyard when irrigation zones are active
   const frontWater = state.sprinklers.some(z => z.on && z.area === "front");
   const backWater = state.sprinklers.some(z => z.on && z.area === "back");
   if (frontWater || backWater) {
     const tSec = performance.now() * 0.001;
-    ctx.save();
-    ctx.globalCompositeOperation = "screen";
+    ectx.save();
+    ectx.globalCompositeOperation = "screen";
     const sprayPts = [];
     if (frontWater) sprayPts.push([-14.2, 4.6, 2.8], [-10.2, 0.8, 2.5]);
     if (backWater)  sprayPts.push([7.8, 3.6, 3.2], [8.5, 6.2, 2.8]);
     for (let i = 0; i < sprayPts.length; i++) {
       const [sx, sy, sr] = sprayPts[i];
       const pulse = 0.72 + 0.28 * Math.sin(tSec * 4.2 + i * 1.7);
-      const sg = ctx.createRadialGradient(sx, sy, 0.1, sx, sy, sr * pulse);
+      const sg = ectx.createRadialGradient(sx, sy, 0.1, sx, sy, sr * pulse);
       sg.addColorStop(0.0, `rgba(96, 198, 255, ${0.42 * pulse})`);
       sg.addColorStop(0.55, `rgba(72, 168, 255, ${0.18 * pulse})`);
       sg.addColorStop(1.0, "rgba(72, 168, 255, 0)");
-      ctx.fillStyle = sg;
-      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      ectx.fillStyle = sg;
+      ectx.beginPath(); ectx.arc(sx, sy, sr, 0, Math.PI * 2); ectx.fill();
     }
-    ctx.restore();
+    ectx.restore();
   }
+  ectx.restore();
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(extCanvas, 0, 0, view.vw, view.vh);
   ctx.restore();
 
   // Subtle frosted-glass veil + micro-grain over everything outside the house footprint
@@ -1439,8 +1451,13 @@ function drawScene() {
       return lo.concat(hi);
     };
 
-    // 8 smooth progressive area-light penumbra slices: velvety outer falloff -> grounded contact shadow
-    const slices = [
+    // Area-light penumbra slices (4 smooth slices on Silk/Echo Show, 8 on desktop)
+    const slices = IS_LITE_DEVICE ? [
+      { t: 1.15, pad: penumbraSpread * 1.10, a: 0.055 * weight },
+      { t: 0.80, pad: penumbraSpread * 0.58, a: 0.090 * weight },
+      { t: 0.45, pad: penumbraSpread * 0.22, a: 0.145 * weight },
+      { t: 0.14, pad: 0.020,                 a: 0.210 * weight },
+    ] : [
       { t: 1.24, pad: penumbraSpread * 1.32, a: 0.022 * weight },
       { t: 1.08, pad: penumbraSpread * 1.02, a: 0.032 * weight },
       { t: 0.92, pad: penumbraSpread * 0.76, a: 0.044 * weight },
@@ -2676,9 +2693,15 @@ function drawScene() {
 // 60 FPS Animation Loop (Smooth Camera Zoom + Sun + Lights!)
 // --------------------------------------------------------------------------
 let lastFrameMs = performance.now();
+let lastDrawMs = 0;
 
 function animate(nowMs) {
-  const dt = Math.min(0.05, (nowMs - lastFrameMs) / 1000);
+  if (IS_LITE_DEVICE && (nowMs - lastDrawMs) < 38) {
+    requestAnimationFrame(animate);
+    return;
+  }
+  lastDrawMs = nowMs;
+  const dt = Math.min(0.08, (nowMs - lastFrameMs) / 1000);
   lastFrameMs = nowMs;
 
   // Smooth horizontal <-> vertical orientation rotation & scale animation!

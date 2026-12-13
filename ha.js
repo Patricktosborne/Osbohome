@@ -10,13 +10,24 @@
   const HA_STORAGE_KEY = "osbohome_ha_bridge_v1";
   const HA_MAP_VERSION = 2;
 
+  const defaultHaUrl = (window.location.pathname && window.location.pathname.startsWith("/local/"))
+    ? window.location.origin
+    : "http://homeassistant.local";
+
   function loadStored() {
     try {
       const raw = localStorage.getItem(HA_STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        // If hosted on HA via IP (e.g. http://10.0.0.35/local/osbohome/), avoid broken homeassistant.local on Echo Show
+        if (window.location.pathname.startsWith("/local/") && (!parsed.url || parsed.url.includes("homeassistant.local"))) {
+          parsed.url = window.location.origin;
+        }
+        return parsed;
+      }
     } catch {}
     return {
-      url: "http://homeassistant.local",
+      url: defaultHaUrl,
       token: "",
       mapVersion: HA_MAP_VERSION,
       map: {
@@ -118,6 +129,19 @@
 
     init(hooks) {
       this.hooks = hooks;
+      // Optional zero-typing setup for Echo Show / tablets via URL hash: #ha_token=<TOKEN>
+      try {
+        const hash = window.location.hash || "";
+        const m = hash.match(/ha_token=([^&]+)/);
+        if (m && m[1]) {
+          this.token = decodeURIComponent(m[1]).trim();
+          if (window.location.pathname.startsWith("/local/")) this.url = window.location.origin;
+          this.save();
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+          }
+        }
+      } catch {}
       this.bindUI();
       this.checkHttpsWarning();
       this.syncStatusUI();
