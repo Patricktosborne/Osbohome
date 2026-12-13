@@ -1015,6 +1015,7 @@ function drawScene() {
   // Exterior lighting reveals & illuminates porch/driveway and back deck when ON
   const extDayAtten = 1 - 0.28 * dayFac;
   for (const r of state.rooms) {
+    // (existing room animations)
     if (r.interior || r.curBright <= 0.004) continue;
     const col = [r.curR * 0.96, r.curG * 0.96, r.curB * 0.96];
     let ptWeight = 0;
@@ -1130,6 +1131,7 @@ function drawScene() {
   const floorWarm = mixRgb(floorDay, mixRgb([112, 82, 56], [126, 72, 42], isEvening), goldenFac * 0.38 + sunsetPeak * 0.30);
   const floorBase = mixRgb([22, 33, 56], floorWarm, dayFac);
   for (const r of state.rooms) {
+    // (existing room animations)
     if (!r.interior) continue;
     const [x0, y0, x1, y1] = r.rect;
     ctx.save();
@@ -1676,6 +1678,7 @@ function drawScene() {
   const dayAtten = 1 - 0.14 * dayFac;
   const nowSec = performance.now() * 0.001;
   for (const r of state.rooms) {
+    // (existing room animations)
     if (!r.interior || r.curBright <= 0.004) continue;
     const [x0, y0, x1, y1] = r.rect;
     // Cap peak light RGB at 96% so screen blending glows brightly without hard 255 blowout
@@ -1844,6 +1847,7 @@ function drawScene() {
 
   // Crisp unblurred exterior fixtures: Backyard String Lights (catenary wires + Edison bulbs) & source dots
   for (const r of state.rooms) {
+    // (existing room animations)
     if (r.interior) continue;
     for (const f of r.fixtures) {
       if (f.kind === "string_lights" && Array.isArray(f.strands)) {
@@ -1955,6 +1959,7 @@ function drawScene() {
   ctx.strokeStyle = rgba(wallDark, 1);
   ctx.lineWidth = 0.22; ctx.lineJoin = "miter";
   for (const r of state.rooms) {
+    // (existing room animations)
     if (!r.interior) continue;
     traceRoomPath(ctx, r);
     ctx.stroke();
@@ -1969,6 +1974,7 @@ function drawScene() {
   ctx.strokeStyle = rgba(wallRim, 0.58);
   ctx.lineWidth = 0.04;
   for (const r of state.rooms) {
+    // (existing room animations)
     if (!r.interior) continue;
     traceRoomPath(ctx, r);
     ctx.stroke();
@@ -2261,6 +2267,7 @@ function drawScene() {
   // Full-Floorplan Interactive Admin Mode: draggable pins + height badges for EVERY light!
   if (state.adminMode) {
     for (const r of state.rooms) {
+    // (existing room animations)
       for (let fi = 0; fi < r.fixtures.length; fi++) {
         const f = r.fixtures[fi];
         if (!f.pts || !f.pts.length) continue;
@@ -2304,8 +2311,36 @@ function drawScene() {
     }
   }
 
+  // Subtle unlit marker dots for controllable OFF lights (so you can see & click them to turn ON) + tap feedback ring
+  for (const r of state.rooms) {
+    for (const f of r.fixtures) {
+      if (f.wallSwitchOnly || f.kind === "string_lights" || f.curBright > 0.04) continue;
+      for (const [lx, ly] of (f.pts || [])) {
+        ctx.save();
+        ctx.fillStyle = dayFac > 0.35 ? "rgba(42, 36, 30, 0.28)" : "rgba(180, 198, 232, 0.22)";
+        ctx.strokeStyle = dayFac > 0.35 ? "rgba(255, 250, 240, 0.40)" : "rgba(210, 224, 250, 0.30)";
+        ctx.lineWidth = 0.024;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 0.085, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+  if (lightTapPulse.alpha > 0.01) {
+    ctx.save();
+    ctx.strokeStyle = rgba(lightTapPulse.col, 0.85 * lightTapPulse.alpha);
+    ctx.lineWidth = 0.05;
+    ctx.beginPath();
+    ctx.arc(lightTapPulse.x, lightTapPulse.y, 0.14 + (1 - lightTapPulse.alpha) * 0.42, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Single-tap brief flash rings (non-focused rooms)
   for (const r of state.rooms) {
+    // (existing room animations)
     if (r.tapFlash <= 0.01) continue;
     const [x0, y0, x1, y1] = r.rect;
     const col = r.on ? [r.curR, r.curG, r.curB] : [220, 226, 240];
@@ -2471,7 +2506,9 @@ function animate(nowMs) {
   const k = Math.min(1, dt * 9.0);
   state.christmasGlow = lerp(state.christmasGlow, state.christmasOn ? 1 : 0, k);
   state.camera.spotlightGlow = lerp(state.camera.spotlightGlow, state.camera.spotlightOn ? 1 : 0, k);
+  lightTapPulse.alpha = Math.max(0, lightTapPulse.alpha - dt * 3.4);
   for (const r of state.rooms) {
+    // (existing room animations)
     let activeFrac = 0;
     let sumR = 0, sumG = 0, sumB = 0, wSum = 0;
     for (const f of r.fixtures) {
@@ -2516,6 +2553,7 @@ function animate(nowMs) {
 let lastTapTime = 0;
 let lastTapRoomId = null;
 let singleTapTimer = null;
+const lightTapPulse = { x: 0, y: 0, col: [255, 220, 168], alpha: 0 };
 
 function setRoomAllFixtures(room, on) {
   const controllable = room.fixtures.filter(f => !f.wallSwitchOnly);
@@ -2689,6 +2727,7 @@ canvas.addEventListener("pointerdown", (e) => {
     let bestDist = 0.58;
     let bestRoom = null, bestFi = -1, bestPi = -1;
     for (const r of state.rooms) {
+    // (existing room animations)
       for (let fi = 0; fi < r.fixtures.length; fi++) {
         const f = r.fixtures[fi];
         if (!f.pts) continue;
@@ -2840,12 +2879,39 @@ canvas.addEventListener("click", (e) => {
   } else {
     lastTapTime = now;
     lastTapRoomId = hit.id;
+    const tapX = wx, tapY = wy;
     clearTimeout(singleTapTimer);
     singleTapTimer = setTimeout(() => {
-      // SINGLE TAP -> Instant smooth ON/OFF toggle!
-      const turnOn = !hit.fixtures.some(f => f.on);
-      setRoomAllFixtures(hit, turnOn);
-      hit.tapFlash = 1.0;
+      // Check if user clicked directly on a light fixture in this room (within 0.62m)
+      let bestFx = null, bestPt = null, bestDist = 0.62;
+      for (const f of hit.fixtures) {
+        if (f.wallSwitchOnly || !f.pts) continue;
+        for (const pt of f.pts) {
+          const d = Math.hypot(tapX - pt[0], tapY - pt[1]);
+          if (d < bestDist) {
+            bestDist = d;
+            bestFx = f;
+            bestPt = pt;
+          }
+        }
+      }
+
+      if (bestFx) {
+        // Clicking a specific light -> toggle ONLY that light ON/OFF!
+        bestFx.on = !bestFx.on;
+        if (bestFx.on && bestFx.brightness < 0.15) bestFx.brightness = 0.85;
+        hit.on = hit.fixtures.some(f => f.on);
+        if (window.osbohomeHA) window.osbohomeHA.pushFixture(hit, bestFx, true);
+        const pRgb = hexToRgb(bestFx.hex || hit.hex);
+        lightTapPulse.x = bestPt[0];
+        lightTapPulse.y = bestPt[1];
+        lightTapPulse.col = bestFx.on ? [pRgb.r, pRgb.g, pRgb.b] : [200, 212, 232];
+        lightTapPulse.alpha = 1.0;
+      } else {
+        // Clicking empty space in a room -> turn OFF everything in that room!
+        setRoomAllFixtures(hit, false);
+        hit.tapFlash = 1.0;
+      }
       syncUI();
     }, 250);
   }
@@ -2857,6 +2923,7 @@ canvas.addEventListener("click", (e) => {
 function buildConfigPayload() {
   const payload = {};
   for (const r of state.rooms) {
+    // (existing room animations)
     payload[r.id] = {
       brightness: Number(r.brightness.toFixed(2)),
       hex: r.hex,
@@ -2899,6 +2966,7 @@ async function tryLoadRepoConfig() {
     if (!res.ok) return;
     const saved = await res.json();
     for (const r of state.rooms) {
+    // (existing room animations)
       const ov = saved[r.id];
       if (!ov) continue;
       if (ov.hex) r.hex = ov.hex;
@@ -3193,6 +3261,7 @@ function syncUI() {
 function buildRoomsList() {
   roomsList.innerHTML = "";
   for (const r of state.rooms) {
+    // (existing room animations)
     const row = document.createElement("div");
     row.className = "room-row";
     row.dataset.id = r.id;
@@ -3649,6 +3718,7 @@ function applyHomePreset(preset) {
   }
   if (preset.rooms) {
     for (const r of state.rooms) {
+    // (existing room animations)
       const ov = preset.rooms[r.id];
       if (!ov) continue;
       if (ov.hex) r.hex = ov.hex;
