@@ -127,9 +127,10 @@ const DEFAULT_ROOM_DEFS = [
       [7.25, -2.40], [7.25, -3.80], [5.65, -3.80],
     ],
     fixtures: [
-      { id: "fridge_can", name: "Kitchen Fridge Light", haEntity: "light.kitchen_kitchen_fridge_light", pts: [[7.75, -4.20, 3.0]], on: true },
-      { id: "main",       name: "Main Ceiling Cans",    pts: [[7.8, -5.3, 3.9], [8.5, -3.4, 2.5]], on: true },
-      { id: "sink",       name: "Over-Sink Can",        pts: [[9.5, -5.2, 2.4]], on: true },
+      { id: "fridge_can",  name: "Kitchen Fridge Light", haEntity: "light.kitchen_kitchen_fridge_light", pts: [[7.75, -4.20, 3.0]], on: true },
+      { id: "main",        name: "Main Ceiling Can",     pts: [[7.8, -5.3, 3.9]], on: true },
+      { id: "laundry_can", name: "Laundry / Back Door",  wallSwitchOnly: true, pts: [[8.5, -3.4, 2.5]], on: false },
+      { id: "sink",        name: "Over-Sink Can",        pts: [[9.5, -5.2, 2.4]], on: true },
     ],
     brightness: 0.95, hex: "#fff4e2",
   },
@@ -382,6 +383,18 @@ function hydrateRooms(defs) {
     if (ov && Array.isArray(ov.fixtures)) {
       if (!migratedFromV6) {
         srcFixtures = ov.fixtures;
+        // Ensure the non-smart washer/dryer & back-door light stays off & unlinked even in cached v10 storage
+        if (def.id === "Kitchen") {
+          srcFixtures = srcFixtures.map(fx => {
+            if (fx.id === "main" && Array.isArray(fx.pts) && fx.pts.length > 1) {
+              return { ...fx, pts: fx.pts.filter(p => p[1] < -4.0) };
+            }
+            if (fx.id === "laundry_can") {
+              return { ...fx, wallSwitchOnly: true, on: false };
+            }
+            return fx;
+          });
+        }
       } else {
         // Merge saved Admin Mode positions & heights onto fresh v10 defaults
         const byId = new Map(ov.fixtures.map(fx => [fx.id, fx]));
